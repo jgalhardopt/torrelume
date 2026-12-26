@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Some tests simulate hours of traffic: 5 s (the default) is too short for a slow or busy machine.
+    testTimeout: 20_000,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
