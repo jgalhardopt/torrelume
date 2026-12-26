@@ -97,7 +97,7 @@ const BUILDER = {
 const MAC = {
   ...BUILDER,
   role: "mac_sessions",
-  allowed_models: ["claude-opus-5-5"],
+  allowed_models: ["claude-opus-5-6"],
   eur_per_run: null,
   eur_per_day: null,
   eur_per_month: null,
@@ -518,12 +518,12 @@ describe("createMandateFromTemplate", () => {
       role: "builder",
       agentId: AGENT,
       projectIds: [],
-      models: ["deepseek/deepseek-v4-flash", "claude-sonnet-5-5"],
+      models: ["deepseek/deepseek-v4-flash", "claude-sonnet-5-6"],
     });
     expect(grant.createVirtualKey).not.toHaveBeenCalled();
     expect(result).toMatchObject({ ok: false, error: { code: "validation_failed" } });
     expect(result.ok ? "" : result.error.message).toContain("só correm na subscrição");
-    expect(result.ok ? "" : result.error.message).toContain("claude-sonnet-5-5");
+    expect(result.ok ? "" : result.error.message).toContain("claude-sonnet-5-6");
     expect(c.made.mandates).toBeUndefined();
     expect(c.rpc).not.toHaveBeenCalled();
   });
@@ -567,7 +567,7 @@ describe("createMandateFromTemplate", () => {
       c.made.mandates?.[0]?.calls.find((call) => call.method === "insert")?.args[0],
     ).toMatchObject({
       meter: "subscription",
-      allowed_models: ["claude-opus-5-5"],
+      allowed_models: ["claude-opus-5-6"],
     });
   });
 

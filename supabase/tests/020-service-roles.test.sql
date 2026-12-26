@@ -10,7 +10,7 @@ select tests.make_project('test-roles-a') as project_id \gset
 select tests.make_mandate(:'agent_id', array[:'project_id']::uuid[], '{project.read,phase.write}') as mandate_id \gset
 select tests.mint(:'mandate_id', :'admin_id') as key \gset
 insert into public.mandates (agent_id, role, meter, allowed_models, capabilities)
-values (:'agent_id', 'mac_sessions', 'subscription', '{claude-opus-5-5}', '{project.read}')
+values (:'agent_id', 'mac_sessions', 'subscription', '{claude-opus-5-6}', '{project.read}')
 returning id as sub_mandate_id \gset
 
 -- 1. the roles themselves -------------------------------------------------------------------------
@@ -196,7 +196,7 @@ select is(tests.value_as('torrelume_gateway', format(
   :'mandate_id')), 'false', 'the gateway records a call');
 select is(tests.sqlstate_as('torrelume_sentinel', format(
   $$select public.record_usage('otel', 'subscription', 'anthropic', p_mandate_id => %L,
-           p_model => 'claude-opus-5-5', p_output_tokens => 900)$$,
+           p_model => 'claude-opus-5-6', p_output_tokens => 900)$$,
   :'sub_mandate_id')), '42501', 'the sentinel cannot write the ledger at all');
 select is(tests.sqlstate_as('torrelume_gateway', format(
   $$select public.record_usage('otel', 'subscription', 'anthropic', p_mandate_id => %L)$$, :'sub_mandate_id')),

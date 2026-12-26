@@ -268,13 +268,13 @@ describe("planReconcile", () => {
     const m = gm({
       id: M_SUB,
       meter: "subscription",
-      allowedModels: ["claude-opus-5-5"],
+      allowedModels: ["claude-opus-5-6"],
       gatewayKeyId: "vk-sub",
     });
     const key = info(
       mockKey("vk-sub", {
         provider_configs: [
-          { provider: "anthropic", allowed_models: ["claude-opus-5-5"], key_ids: ["*"] },
+          { provider: "anthropic", allowed_models: ["claude-opus-5-6"], key_ids: ["*"] },
         ],
       }),
     );
@@ -282,7 +282,7 @@ describe("planReconcile", () => {
     const ok = info(
       mockKey("vk-sub", {
         provider_configs: [
-          { provider: "anthropic", allowed_models: ["claude-opus-5-5"], key_ids: [] },
+          { provider: "anthropic", allowed_models: ["claude-opus-5-6"], key_ids: [] },
         ],
       }),
     );
@@ -1088,7 +1088,7 @@ describe("mapLogRow", () => {
 
   it("puts no € on the subscription meter and no mandate on an unknown key", async () => {
     const sub = mapLogRow(
-      await pick(row({ provider: "anthropic", model: "claude-opus-5-5" })),
+      await pick(row({ provider: "anthropic", model: "claude-opus-5-6" })),
       { mandateId: M_SUB, meter: "subscription" },
       NOW,
     );

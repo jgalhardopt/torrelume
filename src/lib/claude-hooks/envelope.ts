@@ -45,7 +45,7 @@ export const cwdNameSchema = z
     { message: "a directory basename, not a path" },
   );
 
-/** Model id as Claude Code names it (`claude-opus-5-5`, `claude-opus-5-5[1m]`). */
+/** Model id as Claude Code names it (`claude-opus-5-6`, `claude-opus-5-6[1m]`). */
 const modelSchema = z.string().regex(/^[A-Za-z0-9][\][A-Za-z0-9._:/@-]{0,119}$/);
 
 const startSourceSchema = z.enum(["startup", "resume", "clear", "compact", "fork"]);

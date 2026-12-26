@@ -93,7 +93,7 @@ const ROLES: Readonly<Record<string, RoleSeed>> = {
       "Sessões de código no portátil, pagas pela subscrição.",
     ],
     can: [...WRITE, "phase.write", "approval.request", "session.open"],
-    models: ["claude-opus-5-5", "claude-sonnet-5-5"],
+    models: ["claude-opus-5-6", "claude-sonnet-5-6"],
     run: null,
     day: null,
     month: null,
@@ -384,7 +384,7 @@ export function usageRows({ anchor, ago }: SeedContext): Row[] {
       agent_id: agentId("laptop"),
       meter: "subscription",
       provider: "anthropic",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       input_tokens: 0,
       output_tokens: 0,
       cached_tokens: 0,
@@ -525,7 +525,7 @@ export function heartbeatRows({ ago, ahead }: SeedContext): Row[] {
 
 export function sessionRows({ ago }: SeedContext): Row[] {
   const sessions: [string, ProjectKey, string, string, number, number, number | null][] = [
-    ["laptop", "ferries", "ferry-site", "claude-opus-5-5", 128, 4, null],
+    ["laptop", "ferries", "ferry-site", "claude-opus-5-6", 128, 4, null],
     ["fern", "timer", "tandem-timer", DEEP, 74, 9, null],
     ["juniper", "ferries", "ferry-site", WIDE, 190, 95, 95],
     ["wren", "museum", "museum-guide", DEEP, 66, 50, 50],

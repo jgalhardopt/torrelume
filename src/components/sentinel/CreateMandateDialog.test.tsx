@@ -86,7 +86,7 @@ describe("CreateMandateDialog", () => {
       role: "mac_sessions",
       agentId: FIXTURE_AGENTS[2]!.id,
       projectIds: [],
-      models: ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"],
+      models: ["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6"],
     });
     expect(await screen.findByTestId("key-once")).toHaveTextContent(KEY);
   });

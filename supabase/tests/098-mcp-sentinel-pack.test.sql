@@ -162,7 +162,7 @@ select is((select array_agg(r || ':' || p order by r, p)
           'agent_sessions after harden: authenticated (admin via RLS) and service_role read, nobody writes');
 
 insert into public.mandates (agent_id, role, project_ids, capabilities, allowed_models, meter)
-values (:'agent_id', 'mac_sessions', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-5}', 'subscription')
+values (:'agent_id', 'mac_sessions', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-6}', 'subscription')
 returning id as m_mac \gset
 select tests.sha256(tests.mint(:'m_mac', :'admin_id')) as k_mac \gset
 select is(tests.value_as('service_role', format(

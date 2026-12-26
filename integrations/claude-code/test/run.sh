@@ -94,7 +94,7 @@ log_has() { grep -q -- "$1" "$TORRELUME_STATE_DIR/claude-pack.log" 2>/dev/null; 
 start_input() {
   jq -nc --arg sid "${1:-$SESSION}" --arg cwd "${2:-/home/me/code/website-2}" '{
     session_id: $sid, transcript_path: "/home/me/.claude/projects/x/secret.jsonl", cwd: $cwd,
-    hook_event_name: "SessionStart", source: "startup", model: "claude-opus-5-5[1m]",
+    hook_event_name: "SessionStart", source: "startup", model: "claude-opus-5-6[1m]",
     prompt: "the secret plan" }'
 }
 stop_input() {
@@ -122,7 +122,7 @@ if section "session-start"; then
   check "the envelope holds exactly event, session_id, data" \
     test "$(printf '%s' "$body" | jq -c 'keys')" = '["data","event","session_id"]'
   check "data: source, model, the cwd basename only, project and task ids" \
-    test "$(printf '%s' "$body" | jq -c .data)" = "{\"source\":\"startup\",\"model\":\"claude-opus-5-5[1m]\",\"cwd_name\":\"website-2\",\"project_id\":\"$PROJECT\",\"task_id\":\"$TASK\"}"
+    test "$(printf '%s' "$body" | jq -c .data)" = "{\"source\":\"startup\",\"model\":\"claude-opus-5-6[1m]\",\"cwd_name\":\"website-2\",\"project_id\":\"$PROJECT\",\"task_id\":\"$TASK\"}"
   check "no prompt, no transcript path, no full path in the body" \
     sh -c '! printf "%s" "$1" | grep -Eq "secret|transcript|/home"' _ "$body"
   check "the key arrives in the Authorization header" test "$(last_auth)" = "Bearer $KEY"
@@ -365,7 +365,7 @@ fi
 # --------------------------------------------------------------------------------------------------
 statusline_input() {
   jq -nc --arg sid "$SESSION" '{
-    session_id: $sid, model: { id: "claude-opus-5-5", display_name: "Opus ✦" },
+    session_id: $sid, model: { id: "claude-opus-5-6", display_name: "Opus ✦" },
     workspace: { current_dir: "/home/me/x" },
     rate_limits: { five_hour: { used_percentage: 23.5, resets_at: 1800003600 },
                    seven_day: { used_percentage: 41.2, resets_at: 1800200000 } } }'

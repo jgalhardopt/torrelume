@@ -80,7 +80,7 @@ insert into public.mandates (agent_id, role, project_ids, capabilities, allowed_
 values (:'agent_id', 'builder', array[:'proj_a']::uuid[], '{project.read}', '{test/priced-a,test/unpriced-x}', 5)
 returning id as m_mixed \gset
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
-values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-5}')
+values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-6}')
 returning id as m_sub \gset
 
 select tests.value_as('authenticated', format('select public.mint_mandate_key(%L)::text', :'m_priced'),

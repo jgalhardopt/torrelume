@@ -6,6 +6,11 @@ they are listed here with what to do.
 
 ## [Unreleased]
 
+### Changed
+
+- The mandate templates for laptop sessions and Claude Code in CI name Claude Opus 5.6 and Claude Sonnet 5.6. Templates
+  you edited and mandates you already made stay as they are.
+
 ## [0.1.1]
 
 ### Security

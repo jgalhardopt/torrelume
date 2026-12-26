@@ -15,10 +15,10 @@ select tests.make_project('test-sen-p') as project_id \gset
 
 select tests.make_mandate(:'a_builder', array[:'project_id']::uuid[], '{project.read,task.write}') as m_builder \gset
 insert into public.mandates (agent_id, role, project_ids, capabilities, allowed_models, meter)
-values (:'a_ci', 'ci_claude', array[:'project_id']::uuid[], '{project.read}', '{claude-sonnet-5-5}', 'subscription')
+values (:'a_ci', 'ci_claude', array[:'project_id']::uuid[], '{project.read}', '{claude-sonnet-5-6}', 'subscription')
 returning id as m_ci \gset
 insert into public.mandates (agent_id, role, project_ids, capabilities, allowed_models, meter)
-values (:'a_mac', 'mac_sessions', array[:'project_id']::uuid[], '{project.read}', '{claude-opus-5-5}', 'subscription')
+values (:'a_mac', 'mac_sessions', array[:'project_id']::uuid[], '{project.read}', '{claude-opus-5-6}', 'subscription')
 returning id as m_mac \gset
 insert into public.mandates (agent_id, role, project_ids, capabilities, allowed_models, eur_per_day, status, paused_reason)
 values (:'a_builder', 'builder', array[:'project_id']::uuid[], '{project.read}', '{deepseek-flash}', 1, 'paused', 'paused by the owner')

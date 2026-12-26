@@ -20,14 +20,14 @@ select tests.make_project('test-pack-b') as proj_b \gset
 -- Mother: another agent on A · Mpause: paused · Mnone: no projects.
 -- Every mandate that records sessions holds session.open (084; 096 tests the refusal without it).
 insert into public.mandates (agent_id, role, meter, allowed_models, capabilities, project_ids)
-values (:'agent_id', 'mac_sessions', 'subscription', '{claude-opus-5-5}',
+values (:'agent_id', 'mac_sessions', 'subscription', '{claude-opus-5-6}',
         '{project.read,task.read,task.write,note.write,report.write,session.open}', array[:'proj_a']::uuid[])
 returning id as msub \gset
 insert into public.mandates (agent_id, role, meter, allowed_models, capabilities, project_ids)
-values (:'agent_id', 'mac_sessions', 'subscription', '{claude-sonnet-5-5}', '{project.read,session.open}', array[:'proj_a']::uuid[])
+values (:'agent_id', 'mac_sessions', 'subscription', '{claude-sonnet-5-6}', '{project.read,session.open}', array[:'proj_a']::uuid[])
 returning id as msub2 \gset
 insert into public.mandates (agent_id, role, meter, allowed_models, capabilities, project_ids)
-values (:'agent_id', 'ci_claude', 'subscription', '{claude-sonnet-5-5}', '{project.read}', array[:'proj_a']::uuid[])
+values (:'agent_id', 'ci_claude', 'subscription', '{claude-sonnet-5-6}', '{project.read}', array[:'proj_a']::uuid[])
 returning id as mci \gset
 select tests.make_mandate(:'agent_id', array[:'proj_a']::uuid[], '{project.read,session.open}') as mapi \gset
 select tests.make_mandate(:'other_id', array[:'proj_a']::uuid[], '{task.write,note.write,session.open}') as mother \gset
@@ -119,7 +119,7 @@ select is(tests.ev(format($$select public.agent_record_subscription_sample(%L, 1
 -- 3. session_start ---------------------------------------------------------------------------------------
 select tests.ev(format(
   $$select public.agent_session_event(%L, 'session_start', 'sess-1', p_project_id => %L, p_cwd_name => 'wt-torrelume-14-5',
-                                      p_source => 'startup', p_model => 'claude-opus-5-5[1m]', p_request_id => 'req-1')$$,
+                                      p_source => 'startup', p_model => 'claude-opus-5-6[1m]', p_request_id => 'req-1')$$,
   :'ks', :'proj_a')) as r1 \gset
 select is((:'r1'::jsonb) ->> 'ok', 'true', 'session_start: allowed');
 select is((:'r1'::jsonb) ->> 'mandate_id', :'msub', 'session_start: answers the key''s mandate');
@@ -128,7 +128,7 @@ select ((:'r1'::jsonb) -> 'session' ->> 'id') as s1 \gset
 select is((select format('%s|%s|%s|%s|%s|%s', cwd_name, start_source, model, project_id = :'proj_a',
                          started_at is not null, last_event)
              from public.agent_sessions where id = :'s1'),
-          'wt-torrelume-14-5|startup|claude-opus-5-5[1m]|t|t|session_start', 'session_start: the row');
+          'wt-torrelume-14-5|startup|claude-opus-5-6[1m]|t|t|session_start', 'session_start: the row');
 select is((select format('%s|%s|%s|%s', outcome, resource, metadata ->> 'client_session_id', request_id)
              from public.audit_log where action = 'hooks.session_start' and actor_mandate_id = :'msub'),
           'allowed|agent_session:' || :'s1' || '|sess-1|req-1', 'session_start: audited (resource, session id, request id)');

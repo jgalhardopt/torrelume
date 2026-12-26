@@ -26,7 +26,7 @@ update public.mandates set status = 'paused', paused_reason = 'test pause' where
 select tests.make_mandate(:'agent_id', array[:'proj_a']::uuid[], '{project.read}') as m_rev \gset
 update public.mandates set status = 'revoked', paused_reason = 'test revoke' where id = :'m_rev';
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
-values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-5}')
+values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-6}')
 returning id as m_sub \gset
 
 -- Bifrost's ids are UUIDs; the value is "sk-bf-" + a UUID. Placeholders, never real keys.

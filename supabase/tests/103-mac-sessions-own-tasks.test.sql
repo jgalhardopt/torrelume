@@ -16,10 +16,10 @@ select tests.make_project('test-own-b') as proj_b \gset
 -- The owner's sessions on A; the same template for an ai agent on A; a builder of the owner on A.
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
 values (:'owner_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{task.read,task.write,note.write}',
-        '{claude-opus-5-5}') returning id as m_own \gset
+        '{claude-opus-5-6}') returning id as m_own \gset
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
 values (:'ai_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{task.read,task.write}',
-        '{claude-opus-5-5}') returning id as m_ai \gset
+        '{claude-opus-5-6}') returning id as m_ai \gset
 select tests.make_mandate(:'owner_id', array[:'proj_a']::uuid[], '{task.read,task.write}') as m_builder \gset
 select tests.sha256(tests.mint(:'m_own', :'admin_id')) as k_own \gset
 select tests.sha256(tests.mint(:'m_ai', :'admin_id')) as k_ai \gset

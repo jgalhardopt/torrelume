@@ -95,7 +95,7 @@ describe("modelIdSchema", () => {
   it.each([
     "deepseek-flash",
     "google/gemini-3.1-flash-lite",
-    "claude-opus-5-5",
+    "claude-opus-5-6",
     "qwen3-coder:free",
   ])("accepts %s", (id) => expect(modelIdSchema.safeParse(id).success).toBe(true));
   it.each(["", "rm -rf /", "-flag", "a".repeat(121), "model;drop"])("rejects %s", (id) => {
@@ -232,7 +232,7 @@ describe("mandateFromTemplate", () => {
     const mac: MandateTemplate = {
       ...builder,
       role: "mac_sessions",
-      allowed_models: ["claude-opus-5-5"],
+      allowed_models: ["claude-opus-5-6"],
       eur_per_run: null,
       eur_per_day: null,
       eur_per_month: null,

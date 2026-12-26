@@ -11,7 +11,7 @@
 --      refusal still audited.
 begin;
 set local search_path = tests, public, extensions;
-select plan(53);
+select plan(54);
 
 select tests.make_user('gates-admin@test.local', true) as admin_id \gset
 select tests.make_agent('test-gates') as agent_id \gset
@@ -52,7 +52,7 @@ select set_config('tests.agent', :'agent_id', true), set_config('tests.proj', :'
 -- and a non-Claude id that merely contains the word.
 insert into public.gateway_priced_models (model, provider, eur_in_per_mtok, eur_out_per_mtok)
 values ('claude-haiku-5-5', 'anthropic', 0.089174, 0.445871),
-       ('openrouter/anthropic/claude-opus-5-5', 'openrouter', 4.5, 22.5),
+       ('openrouter/anthropic/claude-opus-5-6', 'openrouter', 4.5, 22.5),
        ('test/anthropic-x', 'anthropic', 1, 5),
        ('test/CLAUDE-upper', 'testgates', 1, 5),
        ('test/myclaude-not', 'testgates', 1, 5)
@@ -60,8 +60,8 @@ on conflict (model) do nothing;
 
 select pg_temp.api_mandate('{claude-haiku-5-5}') as m_haiku \gset
 select pg_temp.api_mandate('{deepseek-flash,claude-haiku-5-5}') as m_mixed \gset
-select pg_temp.api_mandate('{claude-sonnet-5-5}') as m_unpriced_claude \gset
-select pg_temp.api_mandate('{openrouter/anthropic/claude-opus-5-5}') as m_routed \gset
+select pg_temp.api_mandate('{claude-sonnet-5-6}') as m_unpriced_claude \gset
+select pg_temp.api_mandate('{openrouter/anthropic/claude-opus-5-6}') as m_routed \gset
 select pg_temp.api_mandate('{test/anthropic-x}') as m_anthropic \gset
 select pg_temp.api_mandate('{test/CLAUDE-upper}') as m_upper \gset
 select pg_temp.api_mandate('{test/myclaude-not}') as m_word \gset
@@ -96,10 +96,10 @@ select is(pg_temp.mint_hint(pg_temp.api_mandate('{test/unpriced-gates}'), :'admi
 
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
 values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}',
-        '{claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5}')
+        '{claude-opus-5-6,claude-sonnet-5-6,claude-haiku-5-5}')
 returning id as m_sub \gset
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
-values (:'agent_id', 'ci_claude', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-sonnet-5-5}')
+values (:'agent_id', 'ci_claude', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-sonnet-5-6}')
 returning id as m_ci \gset
 select is(pg_temp.mint_hint(:'m_sub', :'admin_id'), '00000',
           'a mac_sessions mandate on the subscription meter still mints with Claude models');
@@ -127,6 +127,10 @@ select is((select count(*)::int from public.mandate_templates t, unnest(t.allowe
 select is((select string_agg(role::text, ',' order by role) from public.mandate_templates t
             where exists (select 1 from unnest(t.allowed_models) m where m ~* '(^|[/.])claude-')),
           'mac_sessions,ci_claude', 'Claude stays in the two subscription templates');
+select is((select string_agg(role::text || ' ' || array_to_string(allowed_models, ' '), ' | ' order by role)
+             from public.mandate_templates where meter = 'subscription'),
+          'mac_sessions claude-opus-5-6 claude-sonnet-5-6 claude-haiku-5-5 | ci_claude claude-opus-5-6 claude-sonnet-5-6',
+          'the subscription templates name the current Claude models (152)');
 -- What 082 means for the defaults: a mandate made from each api template mints once its models are
 -- priced (here, in this transaction).
 insert into public.gateway_priced_models (model, provider, eur_in_per_mtok, eur_out_per_mtok)
@@ -179,7 +183,7 @@ select is((select capabilities::text from public.mandate_templates where role = 
 -- m_nos: a mac_sessions mandate without session.open (made before 084, or by hand) · m_tpl: made from the template.
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
 values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read,task.read}',
-        '{claude-opus-5-5}')
+        '{claude-opus-5-6}')
 returning id as m_nos \gset
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
 select :'agent_id', t.role, t.meter, array[:'proj_a']::uuid[], t.capabilities, t.allowed_models
@@ -228,7 +232,7 @@ select is((select count(*)::int
 
 -- 5. window samples: the allowed audit row at most once per mandate per hour ------------------------------------
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
-values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-5}')
+values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-6}')
 returning id as m_s \gset
 select tests.sha256(tests.mint(:'m_s', :'admin_id')) as k_s \gset
 create function pg_temp.sample(p_key text, p_pct numeric, p_at timestamptz) returns jsonb language sql as $$
@@ -262,10 +266,10 @@ select is((select count(*)::int from public.audit_log
 -- counts, one 59 minutes ago still does. audit_log refuses back-dated rows (038), so the guard is
 -- off for these two fixture rows only, inside this transaction (rolled back below).
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
-values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-5}')
+values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-6}')
 returning id as m_old \gset
 insert into public.mandates (agent_id, role, meter, project_ids, capabilities, allowed_models)
-values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-5}')
+values (:'agent_id', 'mac_sessions', 'subscription', array[:'proj_a']::uuid[], '{project.read}', '{claude-opus-5-6}')
 returning id as m_recent \gset
 select tests.sha256(tests.mint(:'m_old', :'admin_id')) as k_old \gset
 select tests.sha256(tests.mint(:'m_recent', :'admin_id')) as k_recent \gset

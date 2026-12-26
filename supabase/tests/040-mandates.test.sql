@@ -76,7 +76,7 @@ select matches(pg_temp.ins('allowed_models, eur_per_month', $$'{}', 20$$), '^ERR
                'an API mandate lists its models (the price sheet has no wildcard)');
 select unalike(pg_temp.ins('allowed_models, eur_per_month', $$'{deepseek-flash}', 20$$), 'ERROR%',
               'with a month cap it is accepted');
-select unalike(pg_temp.ins('meter, allowed_models', $$'subscription', '{claude-opus-5-5}'$$), 'ERROR%',
+select unalike(pg_temp.ins('meter, allowed_models', $$'subscription', '{claude-opus-5-6}'$$), 'ERROR%',
               'a subscription mandate needs no € cap');
 select unalike(pg_temp.ins('eur_per_run, eur_per_day, eur_per_month', '0, 0, 0'), 'ERROR%',
               'zero budgets are allowed (a hard stop)');
@@ -244,7 +244,7 @@ select is((select string_agg(role::text, ',' order by role) from public.mandate_
 -- 7. usage and spend -------------------------------------------------------------------------------------------
 select tests.make_mandate(:'agent_id', array[:'proj_a']::uuid[], '{task.read}') as m_spend \gset
 insert into public.mandates (agent_id, role, meter, allowed_models, capabilities)
-values (:'agent_id', 'mac_sessions', 'subscription', '{claude-opus-5-5}', '{project.read}')
+values (:'agent_id', 'mac_sessions', 'subscription', '{claude-opus-5-6}', '{project.read}')
 returning id as m_sub \gset
 select tests.value_as('torrelume_gateway', format(
   $$select public.record_usage('gateway', 'api', 'deepseek', p_mandate_id => %L, p_cost_eur => 1.25,

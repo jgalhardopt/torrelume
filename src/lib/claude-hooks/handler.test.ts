@@ -297,7 +297,7 @@ describe("events", () => {
         data: {
           source: "startup",
           cwd_name: "wt-torrelume-14-5",
-          model: "claude-opus-5-5[1m]",
+          model: "claude-opus-5-6[1m]",
           project_id: PROJECT,
           task_id: TASK,
         },
@@ -314,7 +314,7 @@ describe("events", () => {
       sessionId: SESSION,
       cwdName: "wt-torrelume-14-5",
       source: "startup",
-      model: "claude-opus-5-5[1m]",
+      model: "claude-opus-5-6[1m]",
       projectId: PROJECT,
       taskId: TASK,
       ip: "100.64.0.9",
