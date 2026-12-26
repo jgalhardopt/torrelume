@@ -3,7 +3,7 @@ import { tr } from "@/i18n/mail";
 import "server-only";
 
 /**
- * Correio (ADR-0024 D1) — sending through nodemailer 10.
+ * Correio (ADR-0024 D1) — sending through nodemailer 11.
  *
  * The message is built **once** with MailComposer (`buildRawMessage`); that same raw is sent over
  * SMTP with an explicit envelope (Bcc goes in the envelope only, never in a header) and then APPENDed
@@ -16,6 +16,7 @@ import "server-only";
  * attachment or an html `src` can never make the server read a file or fetch a URL.
  */
 import nodemailer from "nodemailer";
+import addressparser from "nodemailer/lib/addressparser";
 import MailComposer from "nodemailer/lib/mail-composer";
 
 import { MailError, toMailError } from "./errors";
@@ -64,10 +65,19 @@ async function vettedTransport(account: SmtpTarget) {
 // address smuggled into one field), a dot in the domain.
 const ADDRESS = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
+/**
+ * nodemailer 11 leaves an address it cannot read ("ana(@example.com") out of the envelope. The message
+ * is built and sent in two steps here, so nothing would report it: refuse the address by name instead.
+ */
+const isReadable = (a: string) => {
+  const entries = addressparser(a, { flatten: true });
+  return entries.length === 1 && Boolean(entries[0]?.address);
+};
+
 function cleanList(list: string[] | undefined, field: string): string[] {
   const out = (list ?? []).map((a) => a.trim()).filter(Boolean);
   for (const a of out) {
-    if (!ADDRESS.test(a))
+    if (!ADDRESS.test(a) || !isReadable(a))
       throw new MailError("invalid", tr("Invalid address in {field}: {a}", { field, a }));
   }
   return out;

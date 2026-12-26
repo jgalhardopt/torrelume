@@ -17,7 +17,7 @@ configuration of his own install, and publishes this one from it with an automat
 
 ## Set up
 
-You need Node 22 or later. You do not need a database to work on the interface: the demo mode runs on invented data.
+You need Node 22.12 or later. You do not need a database to work on the interface: the demo mode runs on invented data.
 
 Fork and clone this repository, then:
 

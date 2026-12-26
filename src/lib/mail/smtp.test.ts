@@ -154,6 +154,12 @@ describe("buildRawMessage", () => {
     );
   });
 
+  it("keeps unusual but valid addresses in the envelope", async () => {
+    const to = ["o'neil+tag@sub.example.test", "josé@example.test", "a_b-c=d@example.test"];
+    const built = await buildRawMessage(account, { ...input, to, cc: [], bcc: [] });
+    expect(built.envelope.to).toEqual(to);
+  });
+
   it("strips line breaks from the subject (no header injection)", async () => {
     const built = await buildRawMessage(account, {
       ...input,
@@ -167,6 +173,10 @@ describe("buildRawMessage", () => {
     [{ to: ["not-an-address"] }, "invalid"],
     [{ to: ["a@example.test, b@example.test"] }, "invalid"],
     [{ to: ["a@example.test\r\nBcc: x@example.test"] }, "invalid"],
+    // nodemailer 11 would leave the second address out of the envelope and send to the first.
+    [{ to: ["a@example.test", "ana(@example.test"] }, "invalid"],
+    [{ cc: ["rui]@example.test"] }, "invalid"],
+    [{ bcc: ["rui@example.test)"] }, "invalid"],
     [
       { attachments: [{ filename: "x", contentType: "a/b", contentBase64: "!!notbase64" }] },
       "invalid",

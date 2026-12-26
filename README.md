@@ -33,7 +33,7 @@ With invented data, no account and no database. You get your own copy of the dat
 
 **In your browser:** [torrelume.galhardo.cloud](https://torrelume.galhardo.cloud)
 
-**On your machine**, with Node 22, then open <http://localhost:4010>:
+**On your machine**, with Node 22.12 or later, then open <http://localhost:4010>:
 
 ```bash
 git clone https://github.com/jgalhardopt/torrelume.git && cd torrelume
@@ -70,7 +70,7 @@ It installs on your phone from the browser, and speaks English and Portuguese.
 
 ## Host it yourself
 
-You need Docker with Compose, and Node 22 for the setup script.
+You need Docker with Compose, and Node 22.12 or later for the setup script.
 
 ```bash
 git clone https://github.com/jgalhardopt/torrelume.git && cd torrelume

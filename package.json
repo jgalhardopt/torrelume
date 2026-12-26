@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "setup": "node scripts/setup.mjs",
@@ -39,11 +39,11 @@
     "htmlparser2": "12.0.0",
     "imapflow": "2.12.2",
     "next": "16.5.3",
-    "nodemailer": "10.6.4",
-    "postal-mime": "4.2.1",
+    "nodemailer": "11.4.0",
+    "postal-mime": "4.3.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "sanitize-html": "2.18.2",
+    "sanitize-html": "2.19.0",
     "zod": "4.6.6"
   },
   "devDependencies": {

@@ -6,6 +6,17 @@ they are listed here with what to do.
 
 ## [Unreleased]
 
+### Security
+
+- The mail libraries are updated to the versions that fix the advisories published in December 2026: nodemailer 11.4.0
+  (from 10.6.4), sanitize-html 2.19.0, postal-mime 4.3.0 and launder 1.7.3. If you run your own copy, update it.
+
+### Changed
+
+- Node 22.12 or later is needed (it was 22.0).
+- An address with a stray character, such as `ana(@example.com`, is refused by name before the mail is sent. Some of
+  these used to be left out, or repaired, without a word.
+
 ## [0.1.0]
 
 The first public release. The app had been in daily use by its author before this.
