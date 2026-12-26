@@ -30,12 +30,8 @@ import { z } from "zod";
 import { ApiError } from "@/lib/auth/errors";
 import type { Database } from "@/lib/db/types";
 import { AGENT_MAIL_NOTICE } from "@/lib/mail/agent-view";
-import {
-  PLAIN_ADDRESS,
-  type AtlasDraft,
-  type AtlasDraftInput,
-  type ReplyParent,
-} from "@/lib/mail/agent-draft";
+import { isPlainAddress } from "@/lib/mail/address";
+import type { AtlasDraft, AtlasDraftInput, ReplyParent } from "@/lib/mail/agent-draft";
 import type { MailCredentials } from "@/lib/mail/types";
 import { siteHostname } from "@/lib/site-url";
 
@@ -127,7 +123,7 @@ const ONE_LINE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 const folderSchema = z.string().min(1).max(200).regex(ONE_LINE, "folder: one line");
 const uidSchema = z.number().int().min(1).max(4_294_967_295);
 const addressList = z
-  .array(z.string().trim().max(320).regex(PLAIN_ADDRESS, "one plain address"))
+  .array(z.string().trim().max(320).refine(isPlainAddress, "one plain address"))
   .min(1)
   .max(DRAFT_RECIPIENTS_MAX);
 

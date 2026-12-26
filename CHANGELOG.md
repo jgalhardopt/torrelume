@@ -6,6 +6,8 @@ they are listed here with what to do.
 
 ## [Unreleased]
 
+## [0.1.1]
+
 ### Security
 
 - The mail libraries are updated to the versions that fix the advisories published in December 2026: nodemailer 11.4.0
@@ -14,8 +16,9 @@ they are listed here with what to do.
 ### Changed
 
 - Node 22.12 or later is needed (it was 22.0).
-- An address with a stray character, such as `ana(@example.com`, is refused by name before the mail is sent. Some of
-  these used to be left out, or repaired, without a word.
+- A mail address is taken only when the mail goes to exactly what you typed. `ana(@example.com` used to be left out, and
+  `ana@example.com(x.org)` was sent to `ana@example.com`, both without a word; now they are refused by name. The same
+  goes for the drafts of the assistant.
 
 ## [0.1.0]
 

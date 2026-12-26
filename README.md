@@ -31,7 +31,7 @@ Your agents work on many things at once. Each has its own to-do list, and each s
 
 With invented data, no account and no database. You get your own copy of the data, so change anything.
 
-**In your browser:** [torrelume.galhardo.cloud](https://torrelume.galhardo.cloud)
+**In your browser:** [demo.torrelume.com](https://demo.torrelume.com)
 
 **On your machine**, with Node 22.12 or later, then open <http://localhost:4010>:
 

@@ -19,6 +19,7 @@ import "server-only";
  * Correio's `X-Torrelume-Draft: 1` (so "Continuar" in the Correio replaces it on save, as with the owner's own
  * drafts) and `X-Torrelume-Draft-By: atlas`, which tells the two apart.
  */
+import { isPlainAddress } from "./address";
 import { htmlToText } from "./compose-html";
 import { draftsPath, toMailboxInfo, withImap, withMailbox } from "./imap";
 import { MailError } from "./errors";
@@ -47,8 +48,6 @@ export const PARENT_FETCH = { uid: true, envelope: true, headers: ["references"]
 
 const MAX_PARENT_REFERENCES = 50;
 
-/** The Correio's own address check (smtp.ts): one @, no spaces, brackets, commas or quotes. */
-export const PLAIN_ADDRESS = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 /** smtp.ts's MAX_RECIPIENTS: a draft over it would fail to build after the window counted it. */
 const MAX_DRAFT_RECIPIENTS = 50;
 
@@ -139,7 +138,7 @@ export async function buildAtlasDraft(
   // or a huge reply-all drops out instead of failing the build after the draft was counted. A draft
   // may have no recipient: the owner adds one.
   const derived = replyRecipients(parent, [account.email], input.replyAll);
-  const usable = (list: string[]) => list.filter((a) => PLAIN_ADDRESS.test(a));
+  const usable = (list: string[]) => list.filter(isPlainAddress);
   const to = (input.to ?? usable(derived.to)).slice(0, MAX_DRAFT_RECIPIENTS);
   const cc = (input.cc ?? (input.to ? [] : usable(derived.cc))).slice(
     0,

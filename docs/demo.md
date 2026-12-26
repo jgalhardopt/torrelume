@@ -1,6 +1,6 @@
 # Demo mode
 
-The whole app on invented data, in one process, with no database, no accounts and no way out to the network. It is made for trying the app, for screenshots and for working on the interface. One is online at <https://torrelume.galhardo.cloud>.
+The whole app on invented data, in one process, with no database, no accounts and no way out to the network. It is made for trying the app, for screenshots and for working on the interface. One is online at <https://demo.torrelume.com>.
 
 ```bash
 npm run demo                  # builds, then serves http://localhost:4010
