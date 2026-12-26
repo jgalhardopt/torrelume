@@ -1,7 +1,7 @@
 // @vitest-environment node
-import nextConfig from "../../../next.config";
+import { loadNextConfig } from "../../test/next-config";
 
-it("keeps the proxy's copy of an anonymous request's body small", () => {
+it("keeps the proxy's copy of an anonymous request's body small", async () => {
   // Next's default is 10 MB for every request, signed in or not.
-  expect(nextConfig.experimental?.proxyClientMaxBodySize).toBe("2mb");
+  expect((await loadNextConfig()).experimental?.proxyClientMaxBodySize).toBe("2mb");
 });

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { loadNextConfig } from "../../test/next-config";
 import names from "./env-names.json";
 import { closedApiRewrite } from "./routes";
 
@@ -13,7 +14,7 @@ async function config(flag: string | undefined, extra: Record<string, string> = 
   for (const name of [...names.refused, ...Object.keys(names.fixed)]) vi.stubEnv(name, "");
   vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", flag);
   for (const [name, value] of Object.entries(extra)) vi.stubEnv(name, value);
-  return (await import("../../../next.config")).default;
+  return loadNextConfig();
 }
 afterEach(() => vi.unstubAllEnvs());
 

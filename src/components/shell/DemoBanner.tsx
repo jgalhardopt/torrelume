@@ -70,7 +70,7 @@ export function DemoBanner() {
       >
         <span className="min-w-0 truncate sm:hidden">{tr("Demo: invented data")}</span>
         <span className="hidden min-w-0 truncate sm:inline">
-          {tr("Demo: invented data, resets after 30 minutes")}
+          {tr("Demo: invented data, resets when you leave")}
         </span>
         <span className="flex shrink-0 gap-3">
           <a className={LINK} href={DEMO_REPO_URL} target="_blank" rel="noreferrer">

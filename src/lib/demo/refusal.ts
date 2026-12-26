@@ -11,7 +11,7 @@ export type DemoRefusalReason = "feature" | "full" | "busy" | "too_long";
 export function demoRefusalMessage(reason: DemoRefusalReason = "feature"): string {
   switch (reason) {
     case "full":
-      return tr("This demo sandbox is full. It resets after 30 minutes without use.");
+      return tr("This demo sandbox is full. It resets after a while without use.");
     case "busy":
       return tr("Too many new demo sandboxes from your network. Try again in a few minutes.");
     case "too_long":
