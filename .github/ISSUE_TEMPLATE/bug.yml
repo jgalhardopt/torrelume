@@ -1,0 +1,54 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Remove keys, addresses and names from everything you paste.
+        A security problem belongs in a private report, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      description: Steps from a fresh page. If it also happens in the demo (`npm run demo`), say so.
+      placeholder: |
+        1. Open a project
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag or the commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker, everything on one machine
+        - Hosted Supabase and the app elsewhere
+        - Demo
+        - Development (npm run dev)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: For something you see on a page.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines around it
+      render: text

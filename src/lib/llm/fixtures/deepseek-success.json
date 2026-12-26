@@ -1,0 +1,21 @@
+{
+  "id": "8b1e3f2a-9c4d-4a11-9e3a-1234567890ab",
+  "object": "chat.completion",
+  "created": 1799999999,
+  "model": "deepseek-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"verdict\":\"critical\",\"summary\":\"Pagamento do cliente Acme falhou; o agente de billing está bloqueado à espera do Alex.\",\"action\":\"Confirmar reembolso ou reprocessar o pagamento no Stripe.\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 405,
+    "completion_tokens": 55,
+    "total_tokens": 460
+  }
+}

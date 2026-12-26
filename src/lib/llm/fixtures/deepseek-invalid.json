@@ -1,0 +1,21 @@
+{
+  "id": "1a2b3c4d-5e6f-4a1b-9c8d-abcdef012345",
+  "object": "chat.completion",
+  "created": 1799999999,
+  "model": "deepseek-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Não tenho informação suficiente para decidir sobre esta tarefa."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 290,
+    "completion_tokens": 15,
+    "total_tokens": 305
+  }
+}

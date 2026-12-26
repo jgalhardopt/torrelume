@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # Give a bad release time to be noticed before it is proposed here.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    # A new major version is a decision, not a routine update. Security fixes are proposed regardless.
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    # Node stays on the version of .nvmrc.
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]

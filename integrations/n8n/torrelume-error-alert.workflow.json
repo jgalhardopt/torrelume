@@ -1,0 +1,76 @@
+{
+  "name": "Torrelume error alert",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "torrelume-error",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "1a2b3c4d-9e01-4a1a-8b1a-0f1a2b3c4d5e",
+      "name": "Error Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-160, 0],
+      "webhookId": "6f2a1c90-3d4b-4e6a-9c11-7b8d2e4f5a60"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Authenticate and de-duplicate, then build the alert text.\n// The webhook is public, so the app proves itself with X-Torrelume-Log-Secret,\n// checked against the container env TORRELUME_LOG_SECRET. This FAILS CLOSED: if\n// TORRELUME_LOG_SECRET is unset, every request is ignored (secure by default), so\n// the container must carry it before alerts work at all. A repeat of the same\n// (event + message) inside the window ends the run with no output too.\nconst DEDUPE_MS = 30 * 60 * 1000;\nconst expected = $env.TORRELUME_LOG_SECRET;\nconst headers = $json.headers ?? {};\nconst got = headers['x-torrelume-log-secret'] ?? headers['X-Torrelume-Log-Secret'];\nif (!expected || got !== expected) {\n  return [];\n}\n\nconst body = $json.body ?? $json;\nconst event = String(body.event ?? 'unknown');\nconst message = String(body.message ?? '');\nconst route = body.route ?? null;\nconst url = body.url ?? null;\nconst stack = typeof body.stack === 'string' ? body.stack : null;\nconst key = event + '::' + message;\n\nconst staticData = $getWorkflowStaticData('global');\nconst seen = staticData.seen ?? {};\nconst now = Date.now();\nfor (const k of Object.keys(seen)) {\n  if (now - seen[k] > DEDUPE_MS) delete seen[k];\n}\nif (seen[key] !== undefined) {\n  staticData.seen = seen;\n  return [];\n}\nseen[key] = now;\nconst keys = Object.keys(seen);\nif (keys.length > 200) {\n  keys.sort((a, b) => seen[a] - seen[b]);\n  for (let i = 0; i < keys.length - 200; i += 1) delete seen[keys[i]];\n}\nstaticData.seen = seen;\n\nconst excerpt = stack === null ? '' : '\\n' + stack.split('\\n').slice(0, 3).join('\\n');\nconst text =\n  '\\ud83d\\udd34 Torrelume error\\n\\n' +\n  'event: ' + event + '\\n' +\n  'route: ' + (route ?? '\\u2014') + '\\n' +\n  'message: ' + message + '\\n' +\n  'url: ' + (url ?? '\\u2014') + excerpt + '\\n\\n' +\n  ($env.TORRELUME_BASE_URL ?? '');\n\nreturn [\n  {\n    json: {\n      event,\n      message,\n      route,\n      url,\n      text,\n      receivedAt: new Date().toISOString(),\n    },\n  },\n];"
+      },
+      "id": "2b3c4d5e-0f12-4b2b-9c2b-1a2b3c4d5e6f",
+      "name": "Validate + Debounce",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [80, 0]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "3c4d5e6f-1a23-4c3c-8d3c-2b3c4d5e6f70",
+      "name": "Alert Admin (Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [320, 0]
+    }
+  ],
+  "connections": {
+    "Error Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate + Debounce",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate + Debounce": {
+      "main": [
+        [
+          {
+            "node": "Alert Admin (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "note": "The app forwards error log lines here when N8N_ERROR_WEBHOOK_URL is set, with the header X-Torrelume-Log-Secret. The Code node compares it with TORRELUME_LOG_SECRET and ignores every request when that is unset. The same event and message is sent once per 30 minutes. Needs TORRELUME_LOG_SECRET, TORRELUME_BASE_URL, TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the n8n environment."
+  }
+}

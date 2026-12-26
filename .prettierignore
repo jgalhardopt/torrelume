@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+public/
+scripts/*.py
+# Prettier must not reflow these.
+*.md
+docs/
+supabase/
+src/lib/db/types.ts
+# Compared byte for byte by golden-pt.test.ts.
+src/lib/voice/__fixtures__/

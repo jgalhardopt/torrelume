@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# `torrelume` on PATH → torrelume.py beside it. Install with a link:
+#   ln -s "$PWD/integrations/skills/torrelume/scripts/torrelume" ~/.local/bin/torrelume
+set -Eeuo pipefail
+source="${BASH_SOURCE[0]}"
+while [ -L "$source" ]; do # readlink -f is missing on older macOS
+  dir="$(cd -- "$(dirname -- "$source")" && pwd)"
+  source="$(readlink -- "$source")"
+  case $source in /*) ;; *) source="$dir/$source" ;; esac
+done
+here="$(cd -- "$(dirname -- "$source")" && pwd)"
+exec python3 "$here/torrelume.py" "$@"

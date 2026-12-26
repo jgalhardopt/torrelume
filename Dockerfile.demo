@@ -1,0 +1,55 @@
+# The public demo: the whole app with invented data, in memory, and no way out to the network
+# (src/lib/demo). It needs no database, no account and no secret, and it refuses to start if it
+# finds one.
+#
+#   docker build -f Dockerfile.demo -t torrelume-demo .
+#   docker run --rm -p 4010:4010 torrelume-demo          → http://localhost:4010
+#
+# Behind a reverse proxy, give the public address, and the number of proxies in front when it is
+# not one (the limit on new visitors counts the address the last of them saw):
+#   -e NEXT_PUBLIC_SITE_URL=https://demo.example.com -e DEMO_PROXY_HOPS=2
+# Portuguese: -e APP_LOCALE=pt -e APP_TIMEZONE=Europe/Lisbon
+#
+# Run one container: visitors' changes live in its memory (at most 200 of 1 MB) and go with it. Give
+# it 1 GB; the heap below is capped to fit, with room for every sandbox full.
+# syntax=docker/dockerfile:1
+
+FROM node:22-alpine AS base
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+
+FROM base AS deps
+COPY package.json package-lock.json ./
+RUN npm ci
+
+FROM base AS builder
+# The flag is read by the build and written into it; no variable at run time turns it on or off.
+ENV NEXT_PUBLIC_DEMO_MODE=1 \
+    NEXT_OUTPUT_STANDALONE=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+# The licences of what the image carries. The standalone output copies libvips (LGPL, through sharp) without
+# its licence notes; NOTICE names the sources. sharp's WebAssembly build, traced too, is never loaded here.
+RUN rm -rf .next/standalone/node_modules/@img/sharp-wasm32 \
+  && mkdir -p /licenses \
+  && for f in LICENSE NOTICE licenses/*; do [ ! -f "$f" ] || cp "$f" /licenses/; done \
+  && for d in node_modules/@img/sharp-libvips-*; do [ ! -f "$d/README.md" ] || cp "$d/README.md" "/licenses/$(basename "$d").md"; done
+
+FROM base AS runner
+ENV NODE_ENV=production \
+    HOSTNAME=0.0.0.0 \
+    PORT=4010 \
+    NODE_OPTIONS=--max-old-space-size=512
+RUN addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 nextjs
+COPY --from=builder /app/public ./public
+COPY --from=builder /licenses ./licenses
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+USER nextjs
+EXPOSE 4010
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD wget -qO- "http://127.0.0.1:${PORT}/api/health" >/dev/null || exit 1
+CMD ["node", "server.js"]

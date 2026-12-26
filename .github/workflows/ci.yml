@@ -1,0 +1,230 @@
+name: CI
+
+# Runs on GitHub-hosted runners only, with a read-only token and no secrets, so it is safe for pull
+# requests from forks. Do not add `pull_request_target` or a self-hosted runner to this repository.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    name: Lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npx vitest run
+
+  build:
+    name: Build without any settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  demo:
+    name: Demo in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config playwright.demo.config.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-demo
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  demo-image:
+    name: Demo image, without a network
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f Dockerfile.demo -t torrelume-demo .
+      # The demo must need nothing from outside, so it gets no network at all.
+      - name: Start it and open pages from inside
+        run: |
+          docker run -d --name demo --network none --read-only --tmpfs /tmp torrelume-demo
+          for _ in $(seq 1 30); do
+            docker exec demo wget -q -O /dev/null http://127.0.0.1:4010/api/health && break
+            sleep 1
+          done
+          for page in /sala / "/?view=list" /approvals /sentinela /correio /calendario /manual; do
+            docker exec demo wget -q -O /dev/null "http://127.0.0.1:4010$page" && echo "ok $page"
+          done
+          docker stats --no-stream demo
+      - name: What it said
+        if: always()
+        run: docker logs demo
+
+  database:
+    name: Migrations and pgTAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.121.0 # the one scripts/setup.mjs uses
+      # Starts Supabase's own Postgres image and applies every migration to an empty database.
+      - run: supabase db start
+      - run: bash scripts/db-test.sh
+
+  stack:
+    name: Docker stack, from setup to sign-in
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: The three commands of the README
+        run: |
+          npm run setup -- compose --yes --email owner@example.com --url http://localhost:3000
+          npm run --silent admin:code | tee "$RUNNER_TEMP/code.txt"
+          echo "STACK_LINK=$(grep -oE 'http://localhost:3000/auth/callback[^[:space:]]+' "$RUNNER_TEMP/code.txt" | head -1)" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config playwright.stack.config.ts
+      - name: A second setup run changes nothing
+        run: npm run setup -- compose --yes --email owner@example.com --url http://localhost:3000
+      - name: What the services said
+        if: always()
+        run: docker compose ps -a; docker compose logs --no-color --tail 120
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-stack
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  signed-in:
+    name: Signed-in browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.121.0 # the one scripts/setup.mjs uses
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: supabase start
+      # The address is the one playwright.config.ts serves the app on.
+      - run: npm run setup -- local --yes --email owner@example.com --url http://127.0.0.1:3311
+      # The specs read the stack's settings from the environment. Only the admin, or the database's
+      # owner, may add an API key: the service role is refused. All of it goes with this runner.
+      - name: Settings and an ingest key for the specs
+        run: |
+          key="gsk_$(openssl rand -base64 24 | tr '+/' '-_')"
+          psql "$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')" -v ON_ERROR_STOP=1 -v key="$key" <<'SQL'
+          insert into public.api_keys (name, key_hash, key_prefix, scopes)
+          values ('e2e-ingest', encode(sha256(:'key'), 'hex'), left(:'key', 8), '{ingest}');
+          SQL
+          {
+            grep -E '^(NEXT_PUBLIC_SUPABASE_(URL|PUBLISHABLE_KEY)|SUPABASE_SERVICE_ROLE_KEY|SHARE_TOKEN_PEPPER)=' .env.local
+            echo "E2E_ADMIN_EMAIL=owner@example.com"
+            echo "TORRELUME_INGEST_KEY=$key"
+          } >> "$GITHUB_ENV"
+      - run: npm run test:e2e -- --reporter=list,github,html
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-signed-in
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  integrations:
+    name: Integrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s integrations/skills/torrelume/scripts
+      - run: python3 -m unittest discover -s integrations/hermes
+      - run: python3 -m unittest discover -s integrations/n8n
+      - run: bash integrations/claude-code/test/run.sh
+      - run: python3 .github/scripts/check_repo.py
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$file" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$file" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose .'

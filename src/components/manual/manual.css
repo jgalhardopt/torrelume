@@ -1,0 +1,1083 @@
+/* ---------------------------------------------------------------------------
+   The full manual (`/manual`), on the screen and on paper.
+
+   Screen: the same language as the rest of the app (tokens from `globals.css`; mono only for
+   figures, code and keys, ADR-0022 D2). Paper: dark mode does not print, so `@media print` forces
+   white paper and near-black text, and keeps only the colors that carry meaning
+   (teal/terracotta/orange) in the bars and swatches.
+   --------------------------------------------------------------------------- */
+
+.manual {
+  max-width: 45rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 5rem;
+  color: var(--color-text);
+}
+
+@media (min-width: 640px) {
+  .manual {
+    padding: 3rem 2rem 6rem;
+  }
+}
+
+/* ---------------------------------------------------------------- hero --- */
+
+.manual__hero {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 1.75rem;
+  margin-bottom: 2rem;
+}
+
+.manual__title {
+  margin-top: 0.5rem;
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl--line-height);
+  font-weight: 600;
+}
+
+.manual__subtitle {
+  margin-top: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+}
+
+.manual__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-data);
+}
+
+.manual__actions {
+  margin-top: 1.25rem;
+}
+
+.manual__print-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--color-teal);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-teal) 14%, transparent);
+  color: var(--color-teal);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color 140ms ease-out;
+}
+
+.manual__print-button:hover {
+  background: color-mix(in srgb, var(--color-teal) 26%, transparent);
+}
+
+.manual__print-button:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+
+/* ----------------------------------------------------------------- toc --- */
+
+.manual__toc {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--color-bg-elev) 80%, transparent);
+  padding: 1rem 1.25rem 1.25rem;
+  margin-bottom: 2.5rem;
+}
+
+.manual__toc-title {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.manual__toc-list {
+  margin-top: 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.25rem 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .manual__toc-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .manual__toc-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The height comes from the kit's `control-sm` on the link (32 px; 44 px under a finger),
+   so the text is centred in it rather than padded to 29 px. */
+.manual__toc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.manual__toc-link:hover {
+  color: var(--color-teal);
+}
+
+.manual__toc-number {
+  color: var(--color-teal);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------- sections --- */
+
+.manual-section {
+  padding-top: 2.25rem;
+  margin-top: 2.25rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.manual-section__head {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+}
+
+.manual-section__number {
+  flex: 0 0 auto;
+  color: var(--color-teal);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.manual-section__title {
+  font-size: var(--text-xl);
+  line-height: var(--text-xl--line-height);
+  font-weight: 600;
+}
+
+.manual-section__intro {
+  margin-top: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.manual-section__body {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+/* -------------------------------------------------------------- atoms ----- */
+
+.manual__text {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.manual__bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+.manual__bullets li::marker {
+  color: var(--color-teal);
+}
+
+/* A long URL or path inside a sentence wraps instead of pushing the column wider. */
+.manual__text,
+.manual__bullets,
+.manual-step__text,
+.manual-card__text,
+.manual-callout__text,
+.manual-flow__text,
+.manual-flow__note,
+.manual-lifecycle__text,
+.manual-legend__text,
+.manual-table td {
+  overflow-wrap: anywhere;
+}
+
+.manual__code {
+  overflow-wrap: anywhere;
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: max(0.92em, 12px);
+}
+
+/* A label of the app quoted in the text (`Novo projeto`): the
+   same quiet background as code, in the sans face; mono stays for code, keys and figures. */
+.manual__ui {
+  overflow-wrap: anywhere;
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+.manual__link {
+  color: var(--color-teal);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.manual__link:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.manual__kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 0.25rem;
+  padding: 0 0.4em;
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--color-bg-elev);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------- steps ----- */
+
+.manual__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.manual-step {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.manual-step__number {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-teal) 55%, transparent);
+  color: var(--color-teal);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.manual-step__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.manual-step__text {
+  margin-top: 0.15rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+/* ------------------------------------------------------------- cards ----- */
+
+.manual__cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .manual__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.manual-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--color-bg-elev) 72%, transparent);
+  padding: 0.9rem 1rem 1rem;
+}
+
+.manual-card__badge {
+  display: inline-block;
+  margin-bottom: 0.4rem;
+  color: var(--color-orange);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.manual-card__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.manual-card__text {
+  margin-top: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+/* ----------------------------------------------------------- callouts ---- */
+
+.manual-callout {
+  border: 1px solid var(--color-border);
+  border-left-width: 3px;
+  border-radius: var(--radius-control);
+  padding: 0.85rem 1rem;
+  background: color-mix(in srgb, var(--color-bg-elev) 72%, transparent);
+}
+
+.manual-callout__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.manual-callout__text {
+  margin-top: 0.3rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+.manual-callout--teal {
+  border-left-color: var(--color-teal);
+}
+
+.manual-callout--terracotta {
+  border-left-color: var(--color-terracotta);
+}
+
+.manual-callout--orange {
+  border-left-color: var(--color-orange);
+}
+
+.manual-callout--muted {
+  border-left-color: var(--color-text-muted);
+}
+
+/* --------------------------------------------------------------- flow ---- */
+
+.manual-flow,
+.manual-lifecycle {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: 1rem;
+  background: color-mix(in srgb, var(--color-bg-elev) 55%, transparent);
+}
+
+.manual-flow__title {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  margin-bottom: 0.75rem;
+}
+
+.manual-flow__track {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+}
+
+@media (min-width: 768px) {
+  .manual-flow__track {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+.manual-flow__node {
+  position: relative;
+  border-top: 2px solid color-mix(in srgb, var(--color-teal) 60%, transparent);
+  padding: 0.6rem 0.65rem 0.7rem;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+}
+
+.manual-flow__label {
+  display: block;
+  color: var(--color-teal);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.manual-flow__text {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-data);
+  line-height: 1.55;
+}
+
+.manual-flow__note {
+  margin-top: 0.75rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-style: italic;
+}
+
+/* ----------------------------------------------------------- lifecycle --- */
+
+.manual-lifecycle__track {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+@media (min-width: 768px) {
+  .manual-lifecycle__track {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.manual-lifecycle__state {
+  border-top: 3px solid var(--color-text-muted);
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  padding: 0.6rem 0.65rem 0.7rem;
+}
+
+.manual-lifecycle__name {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.manual-lifecycle__text {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.manual-tone--teal {
+  border-top-color: var(--color-teal);
+}
+
+.manual-tone--terracotta {
+  border-top-color: var(--color-terracotta);
+}
+
+.manual-tone--orange {
+  border-top-color: var(--color-orange);
+}
+
+.manual-tone--muted {
+  border-top-color: var(--color-text-muted);
+}
+
+/* -------------------------------------------------------------- legend --- */
+
+.manual__legend {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+
+@media (min-width: 640px) {
+  .manual__legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.manual-legend__item {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding: 0.7rem 0.8rem;
+  background: color-mix(in srgb, var(--color-bg-elev) 60%, transparent);
+}
+
+.manual-legend__swatch {
+  flex: 0 0 auto;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-top: 0.15rem;
+  border-radius: 9999px;
+  background: var(--color-text-muted);
+}
+
+.manual-legend__swatch.manual-tone--teal {
+  background: var(--color-teal);
+}
+
+.manual-legend__swatch.manual-tone--terracotta {
+  background: var(--color-terracotta);
+}
+
+.manual-legend__swatch.manual-tone--orange {
+  background: var(--color-orange);
+}
+
+.manual-legend__name {
+  font-size: var(--text-sm);
+}
+
+.manual-legend__text {
+  margin-top: 0.15rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-data);
+  line-height: 1.55;
+}
+
+/* -------------------------------------------------------------- tables --- */
+
+.manual-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.manual-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-data);
+}
+
+.manual-table th {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.manual-table td {
+  padding: 0.55rem 0.75rem;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  vertical-align: top;
+  line-height: 1.55;
+}
+
+.manual-table--keys td:first-child,
+.manual-table__keys {
+  white-space: nowrap;
+  width: 1%;
+}
+
+/* ---------------------------------------------------------------- code --- */
+
+.manual-code {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.manual-code__label {
+  padding: 0.35rem 0.75rem;
+  background: color-mix(in srgb, var(--color-bg) 60%, transparent);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.manual-code__pre {
+  margin: 0;
+  padding: 0.8rem 0.9rem;
+  overflow-x: auto;
+  background: color-mix(in srgb, var(--color-bg) 75%, transparent);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+/* -------------------------------------------------------------- footer --- */
+
+.manual__footer {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* ------------------------------------------------------------------------
+   Print / PDF.
+
+   The dark theme does not print: white paper, near-black ink, and brand colors only where they
+   mean something (bars, swatches, section numbers). The app's header and the screen controls go.
+   ------------------------------------------------------------------------ */
+
+/* ----------------------------------------------------------------- map --- */
+/* "How it fits together": an SVG with boxes and numbered arrows; the list below says each
+   connection in words.
+
+   ADR-0022 D1 (nothing under 12 px): the drawing is 1000 units wide and its smallest text is 12, so
+   it only reads at 1000 px or more. On the page the frame leaves the 45rem column and centers on it
+   up to 1000 px, if the window allows; where it does not (and in the help dialog) the drawing
+   scrolls sideways inside its frame, never the page. */
+
+.manual-map {
+  margin: 1.25rem 0 1.5rem;
+}
+
+.manual-map__scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--color-bg-elev) 55%, transparent);
+  -webkit-overflow-scrolling: touch;
+}
+
+.manual .manual-map__scroll {
+  /* 1000 px of drawing + the 1 px border on each side; never past 2rem from the window's edges,
+     never narrower than the column. */
+  --manual-map-frame: max(100%, min(1002px, calc(100vw - 4rem)));
+  width: var(--manual-map-frame);
+  margin-inline: calc((100% - var(--manual-map-frame)) / 2);
+}
+
+.manual-map__svg {
+  display: block;
+  width: 100%;
+  min-width: 1000px;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.manual-map__zone rect {
+  fill: color-mix(in srgb, var(--color-text-muted) 5%, transparent);
+  stroke: var(--color-border);
+  stroke-dasharray: 4 4;
+}
+
+.manual-map__zone--teal rect {
+  fill: color-mix(in srgb, var(--color-teal) 7%, transparent);
+  stroke: color-mix(in srgb, var(--color-teal) 45%, transparent);
+}
+
+.manual-map__zone-label {
+  fill: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.manual-map__zone--teal .manual-map__zone-label {
+  fill: var(--color-teal);
+}
+
+.manual-map__node rect {
+  fill: var(--color-bg-elev);
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+}
+
+.manual-map__node--teal rect {
+  stroke: var(--color-teal);
+}
+
+.manual-map__node--orange rect {
+  stroke: var(--color-orange);
+}
+
+.manual-map__node--terracotta rect {
+  stroke: var(--color-terracotta);
+}
+
+.manual-map__node-label {
+  fill: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.manual-map__node-sub {
+  fill: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.manual-map__edge path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.manual-map__edge--dashed path {
+  stroke-dasharray: 6 5;
+}
+
+.manual-map__edge--teal path,
+.manual-map__arrow--teal path {
+  stroke: var(--color-teal);
+  fill: var(--color-teal);
+}
+
+.manual-map__edge--orange path,
+.manual-map__arrow--orange path {
+  stroke: var(--color-orange);
+  fill: var(--color-orange);
+}
+
+.manual-map__edge--terracotta path,
+.manual-map__arrow--terracotta path {
+  stroke: var(--color-terracotta);
+  fill: var(--color-terracotta);
+}
+
+.manual-map__edge--muted path,
+.manual-map__arrow--muted path {
+  stroke: var(--color-text-muted);
+  fill: var(--color-text-muted);
+}
+
+.manual-map__edge path {
+  fill: none;
+}
+
+.manual-map__badge {
+  fill: var(--color-bg);
+  stroke-width: 1.5;
+}
+
+.manual-map__edge--teal .manual-map__badge {
+  stroke: var(--color-teal);
+}
+
+.manual-map__edge--orange .manual-map__badge {
+  stroke: var(--color-orange);
+}
+
+.manual-map__edge--terracotta .manual-map__badge {
+  stroke: var(--color-terracotta);
+}
+
+.manual-map__edge--muted .manual-map__badge {
+  stroke: var(--color-text-muted);
+}
+
+.manual-map__badge-text {
+  fill: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.manual-map__list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .manual-map__list {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.25rem;
+  }
+}
+
+.manual-map__item {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.manual-map__item strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.manual-map__number {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: 0.05rem;
+  border: 1.5px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manual-map__number--teal {
+  border-color: var(--color-teal);
+}
+
+.manual-map__number--orange {
+  border-color: var(--color-orange);
+}
+
+.manual-map__number--terracotta {
+  border-color: var(--color-terracotta);
+}
+
+.manual-map__later {
+  color: var(--color-orange);
+  font-style: italic;
+}
+
+@media print {
+  /* Print is ink on white whatever the theme, so it cannot use the (dark) colour tokens: it has
+     its own small palette, declared once here and used by every print rule below. */
+  /* Hex on purpose: print only, and paper colours have no dark-theme token to point at. */
+  :root {
+    --print-paper: #fff;
+    --print-wash: #f6f6f6;
+    --print-wash-2: #eee;
+    --print-rule-soft: #ddd;
+    --print-rule: #bbb;
+    --print-rule-strong: #999;
+    --print-ink-3: #444;
+    --print-ink-2: #333;
+    --print-ink: #111;
+    --print-teal: #0b7f70;
+  }
+
+  .manual-map__scroll {
+    overflow: visible;
+    background: var(--print-paper);
+    border-color: var(--print-rule);
+    break-inside: avoid;
+  }
+
+  /* On paper the drawing fits the page width: no wider frame, no sideways scroll. */
+  .manual .manual-map__scroll {
+    width: auto;
+    margin-inline: 0;
+  }
+
+  .manual-map__svg {
+    min-width: 0;
+  }
+
+  .manual-map__node rect,
+  .manual-map__badge {
+    fill: var(--print-paper);
+  }
+
+  .manual-map__node-label,
+  .manual-map__badge-text {
+    fill: var(--print-ink);
+  }
+
+  .manual-map__node-sub,
+  .manual-map__zone-label {
+    fill: var(--print-ink-3);
+  }
+
+  .manual-map__item {
+    color: var(--print-ink-2) !important;
+    break-inside: avoid;
+  }
+
+  .manual-map__item strong {
+    color: var(--print-ink);
+  }
+
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+  }
+
+  /* The shell's portalled menus and the tab bar are direct children of <body>; the rule below
+     that un-hides `body > div` would otherwise print them. */
+  .torrelume-topbar,
+  .tb-menu,
+  .torrelume-tabbar,
+  .manual__no-print,
+  .manual__toc {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: var(--print-paper) !important;
+    color: var(--print-ink) !important;
+  }
+
+  /* The app's shell holds the content in a `<main>` with its own scroll and `h-dvh`, and Chromium
+     prints only the document's height: the first page. On the manual (and only there) the wrapper
+     and the main grow with the content, so it paginates. */
+  body:has(.manual) > div {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body:has(.manual) main {
+    flex: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .manual {
+    max-width: none;
+    padding: 0;
+    color: var(--print-ink);
+  }
+
+  .manual__hero {
+    border-bottom: 2px solid var(--print-ink);
+    padding-bottom: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .manual-section__number,
+  .manual__toc-number {
+    color: var(--print-teal) !important;
+  }
+
+  .manual__title {
+    font-size: var(--text-2xl);
+  }
+
+  .manual__subtitle,
+  .manual__meta,
+  .manual__text,
+  .manual__bullets,
+  .manual-step__text,
+  .manual-card__text,
+  .manual-callout__text,
+  .manual-flow__text,
+  .manual-flow__note,
+  .manual-lifecycle__text,
+  .manual-legend__text,
+  .manual-table td {
+    color: var(--print-ink-2) !important;
+  }
+
+  .manual-section {
+    border-top: 1px solid var(--print-rule);
+    padding-top: 1rem;
+    margin-top: 1.25rem;
+    break-inside: auto;
+  }
+
+  .manual-section__title {
+    color: var(--print-ink);
+    break-after: avoid;
+  }
+
+  .manual-section__intro {
+    color: var(--print-ink-3) !important;
+    break-after: avoid;
+  }
+
+  .manual-card,
+  .manual-callout,
+  .manual-flow__node,
+  .manual-step,
+  .manual-legend__item,
+  .manual-lifecycle__state,
+  .manual-code,
+  .manual-table tr {
+    break-inside: avoid;
+  }
+
+  .manual-card,
+  .manual-callout,
+  .manual-flow,
+  .manual-lifecycle,
+  .manual-legend__item,
+  .manual-table-wrap {
+    border-color: var(--print-rule) !important;
+    background: var(--print-paper) !important;
+  }
+
+  .manual-flow__node,
+  .manual-lifecycle__state {
+    background: var(--print-wash) !important;
+  }
+
+  .manual-callout {
+    border-left-width: 4px !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .manual-legend__swatch,
+  .manual-flow__node,
+  .manual-lifecycle__state,
+  .manual-step__number {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .manual__code,
+  .manual__ui {
+    background: var(--print-wash-2) !important;
+    color: var(--print-ink) !important;
+  }
+
+  .manual__kbd {
+    background: var(--print-wash) !important;
+    border-color: var(--print-rule-strong) !important;
+    color: var(--print-ink) !important;
+  }
+
+  .manual-code__pre {
+    background: var(--print-wash) !important;
+    color: var(--print-ink) !important;
+  }
+
+  .manual-code__label {
+    background: var(--print-wash-2) !important;
+    color: var(--print-ink-3) !important;
+  }
+
+  .manual-table th {
+    color: var(--print-ink-3) !important;
+    border-bottom-color: var(--print-rule) !important;
+  }
+
+  .manual-table td {
+    border-top-color: var(--print-rule-soft) !important;
+  }
+
+  .manual__footer {
+    border-top-color: var(--print-rule) !important;
+  }
+
+  a {
+    color: var(--print-ink) !important;
+    text-decoration: none;
+  }
+}

@@ -1,0 +1,80 @@
+# 09: user and agent guide
+
+What each part of the app is for. The app has a longer manual: open **Manual**, or press `?` for the short version. Installing it is in [self-hosting.md](self-hosting.md).
+
+## 1. The idea
+
+Projects are clouds on a canvas. A cloud grows with its open work and pulses at the pace of its most urgent task. Agents work through the same tasks as you do, and when one needs a decision, the task turns orange and waits for you.
+
+- **Teal** means that work is flowing.
+- **Orange** means urgent, waiting for you, or an agent at work.
+
+## 2. The pages
+
+| Page | What it is for |
+| --- | --- |
+| **Control room** | The first page: what waits for you, what is yours, how each project stands, what happened last, today's events and new mail |
+| **List** | Every task in a table, with filters that stay in the address |
+| **Canvas** | The picture. Drag, connect, group with boards, mark areas with regions |
+| **Approvals** | Questions from agents. Approve, reject or answer |
+| **Triage** | Tasks without a project |
+| **Atlas** | Chat with the assistant, calls and their transcripts |
+| **Mail** | Your accounts in one inbox |
+| **Calendar** | Your agenda; each event goes out as an invitation |
+| **Contacts** | People, organizations and what you last talked about |
+| **Activity**, **Analytics** | What happened, and the numbers |
+| **Sentinel** | Mandates, spend, events, and **Stop everything** |
+| **Settings** | API keys, triage models, tags, boards, the mail digest |
+
+### Shortcuts
+
+| Key | |
+| --- | --- |
+| `⌘K` or `Ctrl K` | Go anywhere |
+| `v` | List or canvas |
+| `0` | Show the whole canvas |
+| `n` | Add tasks to the open project |
+| `Esc` | Close, or clear the focus |
+| `?` | Help |
+
+### A project
+
+Its panel has two sides. On the left is what the project is: phase, context, goals, people, links, reports, notes. On the right are its tasks. **Write the context and the goals well**: they are the first thing an agent reads.
+
+### Sharing
+
+**Share** makes a link for someone without an account. Choose how long it lasts (30 days unless you change it), and whether they may tick tasks or write notes. The link is shown once. Whoever has it can use it, so send it like a key, and revoke it when it is no longer needed.
+
+### On a phone
+
+Install the app from the browser's menu. Approvals, the control room, the list, mail and calls are made for a phone. The canvas is for looking.
+
+## 3. The assistant
+
+Atlas is optional ([integrations.md](integrations.md#hermes-and-atlas)). It tells you what is urgent, reads you the briefing, and does what you ask: create a task, write a note, log a call. It says what it did. It cannot send mail or delete anything, and it can decide an approval only if you gave its key that scope.
+
+## 4. AI workers
+
+1. You write a task with enough detail for someone who was not there.
+2. You press **Delegate**, or the agent takes the task itself over MCP.
+3. It reads the project's context and starts. The cloud shows a turning ring.
+4. It comments as it goes. If it has to ask you something, the task waits under Approvals.
+5. It hands in a result in the task. You read it and close it, or say what is missing.
+
+An agent with a mandate sees only its projects, and stops when the mandate is paused or ends.
+
+## 5. Other systems
+
+[Webhooks](webhooks-and-ingest.md) bring work in. The [Agent API](agent-api.md) and [MCP](mcp.md) do the rest.
+
+## 6. When something is wrong
+
+| You see | It means |
+| --- | --- |
+| The dot in the top bar is orange | Live updates are interrupted; it tries again by itself |
+| An error in one block | Only that part could not be read |
+| "Not configured" | A setting is missing, see [configuration.md](configuration.md) |
+| An agent gets 401 | Its key was revoked, or **Stop everything** is on |
+| Nothing happens at the set time | The [scheduled routes](dev/cron-routes.md) are not being called |
+
+More in [self-hosting.md](self-hosting.md).

@@ -1,0 +1,44 @@
+/* ---------------------------------------------------------------------------
+   The inbox drawer's geometry (docs/03 §5: "Inbox drawer
+   for tasks without a project, count badge").
+
+   From `sm` up it is the same full-height left rail. Below `sm` it is a bottom
+   sheet that can be 85 dvh tall, which makes it a scroll container with a pinned
+   header — the same contract as the slide-over — and gives it bottom padding
+   that clears the iOS home indicator (`viewport-fit=cover`, src/app/layout.tsx).
+   --------------------------------------------------------------------------- */
+.inbox-drawer {
+  --inbox-gutter: 1.25rem;
+  --inbox-pad-left: max(var(--inbox-gutter), env(safe-area-inset-left, 0px));
+  --inbox-pad-right: max(var(--inbox-gutter), env(safe-area-inset-right, 0px));
+}
+
+.inbox-drawer__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  padding: var(--inbox-gutter) var(--inbox-pad-right) 0.75rem var(--inbox-pad-left);
+}
+
+.inbox-drawer__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem var(--inbox-pad-right) calc(var(--inbox-gutter) + env(safe-area-inset-bottom, 0px))
+    var(--inbox-pad-left);
+}
+
+@media (min-width: 640px) {
+  .inbox-drawer__header {
+    padding-top: calc(
+      var(--inbox-gutter) + env(safe-area-inset-top, 0px) + var(--torrelume-edge-blur, 0px)
+    );
+  }
+
+  .inbox-drawer__body {
+    padding-bottom: var(--inbox-gutter);
+  }
+}

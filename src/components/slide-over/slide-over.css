@@ -1,0 +1,308 @@
+/* ---------------------------------------------------------------------------
+   The project panel's geometry (docs/03-DESIGN-SYSTEM.md §5; ADR-0022 D8:
+   two layout breakpoints, 40rem and 60rem).
+
+   - under 40rem: a full-screen sheet. The header stays pinned (the close button
+     cannot scroll away), the gutters clear the notch and the home indicator
+     (`viewport-fit=cover`, src/app/layout.tsx), and the add button floats at the
+     bottom of the sheet, where a thumb reaches it.
+   - 40rem to 60rem: a 440 px right-hand rail under the 56 px top bar; the canvas
+     beside it stays draggable.
+   - from 60rem: the centred two-column dashboard.
+
+   Gutters live here rather than as Tailwind padding utilities so the
+   `max(gutter, safe-area-inset)` rule has one home.
+   --------------------------------------------------------------------------- */
+.slide-over {
+  --slide-over-gutter: 1.25rem;
+  --slide-over-pad-left: max(var(--slide-over-gutter), env(safe-area-inset-left, 0px));
+  --slide-over-pad-right: max(var(--slide-over-gutter), env(safe-area-inset-right, 0px));
+  /* Room the floating add button needs at the foot of a phone sheet. */
+  --slide-over-add-room: 4.5rem;
+}
+
+.slide-over__header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  padding: calc(
+      var(--slide-over-gutter) + env(safe-area-inset-top, 0px) + var(--torrelume-edge-blur, 0px)
+    )
+    var(--slide-over-pad-right) 0.75rem var(--slide-over-pad-left);
+}
+
+/* Phone: row 1 is "name + ✕" (the ✕ top-right, where a thumb looks for it), row 2
+   the two text actions; the add button leaves the header for the foot of the sheet. */
+.slide-over__title {
+  flex: 1 1 calc(100% - 4rem);
+  min-width: 0;
+  order: 0;
+}
+
+.slide-over__close {
+  flex: 0 0 auto;
+  order: 1;
+}
+
+.slide-over__tools {
+  flex: 1 1 100%;
+  order: 2;
+}
+
+.slide-over__add {
+  order: 3;
+  position: fixed;
+  z-index: 2;
+  right: var(--slide-over-pad-right);
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  left: var(--slide-over-pad-left);
+  /* The button's own fill is a Teal tint; floating over the list it needs a solid
+     surface under it, or the rows show through the label. */
+  border-radius: var(--radius-control);
+  background: var(--color-bg-elev);
+  box-shadow: var(--shadow-glass);
+}
+
+/* While the composer is open it has its own "Criar" and "Fechar"; the floating
+   button would only cover them. */
+.slide-over__add[data-open="true"] {
+  display: none;
+}
+
+.slide-over__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: var(--slide-over-gutter) var(--slide-over-pad-right)
+    calc(var(--slide-over-gutter) + var(--slide-over-add-room) + env(safe-area-inset-bottom, 0px))
+    var(--slide-over-pad-left);
+}
+
+/* The stale-deep-link fallback has no body wrapper to pad, so it pads itself. */
+.slide-over--plain {
+  padding: calc(
+      var(--slide-over-gutter) + env(safe-area-inset-top, 0px) + var(--torrelume-edge-blur, 0px)
+    )
+    var(--slide-over-pad-right) calc(var(--slide-over-gutter) + env(safe-area-inset-bottom, 0px))
+    var(--slide-over-pad-left);
+}
+
+/* A phone sheet is the whole screen: fully opaque, and no backdrop filter, which
+   would also make the sheet the containing block of the floating add button. */
+@media (max-width: 39.9375rem) {
+  .slide-over.panel {
+    background: var(--color-bg-elev);
+    backdrop-filter: none;
+  }
+}
+
+/* The rail (40rem up): name, actions and ✕ on one row, the add button full width
+   under them, back inside the header. The panel starts below the top bar and never
+   meets a notch. */
+@media (min-width: 40rem) {
+  .slide-over__title {
+    flex: 1 1 0;
+  }
+
+  .slide-over__tools {
+    flex: 0 0 auto;
+    order: 1;
+  }
+
+  .slide-over__close {
+    order: 2;
+  }
+
+  .slide-over__add,
+  .slide-over__add[data-open="true"] {
+    display: block;
+    position: static;
+    flex: 1 1 100%;
+    order: 3;
+    background: none;
+    box-shadow: none;
+  }
+
+  .slide-over__header {
+    padding-top: var(--slide-over-gutter);
+  }
+
+  .slide-over__body,
+  .slide-over--plain {
+    padding-bottom: var(--slide-over-gutter);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Sections. Inside a column the groups are divided by a rule and space, never
+   boxed (ADR-0022 D6: the panel is the one level of card).
+   --------------------------------------------------------------------------- */
+.slide-over__col > * + * {
+  border-top: 1px solid var(--color-border);
+  padding-top: 1.25rem;
+}
+
+/* Below 60rem the columns are `display: contents`, so their sections are flex
+   items of the body; the rule still separates them. */
+.slide-over__col {
+  display: contents;
+}
+
+/* "Aparência do nó" — a native <details>; the caret turns when it opens. */
+.slide-over__appearance-summary {
+  list-style: none;
+}
+
+.slide-over__appearance-summary::-webkit-details-marker {
+  display: none;
+}
+
+.slide-over__appearance-caret {
+  display: inline-block;
+  transition: transform 120ms ease;
+}
+
+.slide-over__appearance[open] .slide-over__appearance-caret {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-over__appearance-caret {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The desktop project dashboard (from 60rem).
+
+   From 60rem the body stops scrolling and becomes a 38/62 grid whose two columns
+   scroll on their own: identity on the left, the work on the right. Reading a long
+   notes log no longer pushes the task list off screen, and a task row has ~650 px
+   to spend on its title.
+   --------------------------------------------------------------------------- */
+@media (min-width: 60rem) {
+  .slide-over__body {
+    display: grid;
+    grid-template-columns: 38fr 62fr;
+    gap: 0 1.5rem;
+    min-height: 0;
+  }
+
+  .slide-over__col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    /* Without this a grid item refuses to shrink under its content and the whole
+       panel scrolls instead of the column. */
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Breathing room for the scrollbar so a control never sits under it. */
+    padding-right: 0.25rem;
+  }
+
+  .slide-over__col--right {
+    border-left: 1px solid var(--color-border);
+    padding-left: 1.5rem;
+  }
+
+  .slide-over__header {
+    align-items: center;
+  }
+
+  /* One row: name … Adicionar tarefas, Partilhar, Arquivar, ✕. */
+  .slide-over__add,
+  .slide-over__add[data-open="true"] {
+    flex: 0 0 auto;
+    order: 1;
+  }
+
+  .slide-over__tools {
+    order: 2;
+  }
+
+  .slide-over__close {
+    order: 3;
+  }
+}
+
+/* The notes log's category chips get a line of their own inside the panel: at 440 px
+   they used to ride up beside the section header and end up half covered. */
+.slide-over [data-testid="note-filters"] {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   "Resumo | Trabalho" (below 60rem).
+
+   Below 60rem the two columns are one long flow, which buried the task list (the
+   thing the panel is mostly opened for) under the context, links and notes. A
+   two-way switch, pinned to the top of the scrolling body, shows one column at a
+   time. From 60rem the switch is gone and both columns are on screen. Without CSS
+   (or in jsdom) both columns stay in the DOM, so nothing is unmounted by the switch.
+   --------------------------------------------------------------------------- */
+.slide-over__pages {
+  display: none;
+}
+
+@media (max-width: 59.9375rem) {
+  .slide-over__pages {
+    position: sticky;
+    top: calc(-1 * var(--slide-over-gutter));
+    z-index: 2; /* above a row box raised to z-index 1 (globals.css) */
+    display: flex;
+    gap: 0.5rem;
+    margin: calc(-1 * var(--slide-over-gutter)) calc(-1 * var(--slide-over-pad-right)) 0
+      calc(-1 * var(--slide-over-pad-left));
+    padding: 0.5rem var(--slide-over-pad-right) 0.5rem var(--slide-over-pad-left);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg-elev);
+  }
+
+  /* Sentence case, sans, 14 px; 44 px high (ADR-0022 D2, D5). */
+  .slide-over__page-btn {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    color: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition:
+      color 120ms ease,
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .slide-over__page-btn:hover {
+    color: var(--color-text);
+  }
+
+  .slide-over__page-btn:focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+
+  .slide-over__page-btn[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--color-teal) 60%, transparent);
+    background: color-mix(in srgb, var(--color-teal) 12%, transparent);
+    color: var(--color-teal);
+  }
+
+  .slide-over__body[data-mobile-page="summary"] .slide-over__col--right,
+  .slide-over__body[data-mobile-page="work"] .slide-over__col--left {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-over__page-btn {
+    transition: none;
+  }
+}

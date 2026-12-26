@@ -1,0 +1,27 @@
+/* The demo's one line above the app. The page columns are `h-dvh`, so they give up its height. */
+:root {
+  --demo-banner-h: 1.75rem;
+}
+
+.demo-banner {
+  display: flex;
+  height: var(--demo-banner-h);
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  padding-inline: 0.75rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+body:has(> .demo-banner) .h-dvh {
+  height: calc(100dvh - var(--demo-banner-h));
+}
+
+/* The project panel and its backdrop hang below the top bar, by a fixed distance from the window. */
+@media (min-width: 40rem) {
+  body:has(> .demo-banner) .slide-over,
+  body:has(> .demo-banner) .top-14 {
+    top: calc(3.5rem + var(--demo-banner-h));
+  }
+}

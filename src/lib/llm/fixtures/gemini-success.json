@@ -1,0 +1,22 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "{\"verdict\":\"critical\",\"summary\":\"Pagamento do cliente Acme falhou; o agente de billing está bloqueado à espera do Alex.\",\"action\":\"Confirmar reembolso ou reprocessar o pagamento no Stripe.\"}"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 412,
+    "candidatesTokenCount": 58,
+    "totalTokenCount": 470
+  },
+  "modelVersion": "gemini-3.5-flash"
+}

@@ -1,0 +1,13 @@
+# The stack with its own certificate, for a machine that ports 80 and 443 of the domain lead to.
+# `npm run setup -- compose --url https://app.example.com --https` switches it on by writing
+# COMPOSE_FILE and SITE_ADDRESS to .env. Behind another proxy, do not use this file.
+services:
+  gateway:
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?run npm run setup -- compose --https}
+      # Clients come straight in, so no X-Forwarded-For is believed, whatever .env says.
+      TRUSTED_PROXIES: 127.0.0.1/32
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"

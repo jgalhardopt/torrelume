@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "torrelume": {
+      "type": "http",
+      "url": "${TORRELUME_URL}/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${TORRELUME_KEY}"
+      }
+    }
+  }
+}

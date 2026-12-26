@@ -1,0 +1,537 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Design tokens — docs/03-DESIGN-SYSTEM.md §1
+   Teal = flow. Terracotta/Orange = urgency, HITL, AI working. Nothing else.
+   --------------------------------------------------------------------------- */
+@theme {
+  --color-bg: #000000;
+  --color-bg-elev: #0a0a0a;
+  --color-surface: rgb(255 255 255 / 0.04); /* glass panels */
+  --color-border: rgb(255 255 255 / 0.1);
+  --color-text: #e6f7f5;
+  --color-text-muted: #8fa3a0;
+  --color-teal: #07e7cc; /* brand core */
+  --color-teal-dim: #059e8c;
+  --color-terracotta: #e2725b;
+  --color-orange: #ff8c42;
+  --color-ember: #b54a32; /* deep end of the heat gradient */
+  --color-danger: #ff4d4d; /* only for destructive confirmations */
+
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --radius-node: 28px;
+  --radius-panel: 16px;
+  --radius-control: 8px;
+  --shadow-glass: 0 8px 32px rgb(0 0 0 / 0.6);
+}
+
+:root {
+  --gradient-heat: linear-gradient(135deg, #ff8c42 0%, #e2725b 55%, #b54a32 100%);
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------------------
+   Priority pulses — docs/03 §2
+   --------------------------------------------------------------------------- */
+@keyframes pulse-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--glow);
+  }
+  50% {
+    box-shadow: 0 0 28px 6px var(--glow);
+  }
+}
+
+.pulse-urgent {
+  --glow: rgb(226 114 91 / 0.85);
+  animation: pulse-glow 0.9s ease-in-out infinite;
+}
+
+.pulse-high {
+  --glow: rgb(226 114 91 / 0.55);
+  animation: pulse-glow 1.8s ease-in-out infinite;
+}
+
+.pulse-medium {
+  --glow: rgb(5 158 140 / 0.55);
+  animation: pulse-glow 3.2s ease-in-out infinite;
+}
+
+.pulse-low {
+  --glow: rgb(7 231 204 / 0.35);
+  animation: pulse-glow 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class^="pulse-"],
+  [class*=" pulse-"] {
+    animation: none;
+    box-shadow: 0 0 18px 2px var(--glow);
+  }
+}
+
+/* Glass surface helper — docs/03 §1 */
+@utility glass {
+  background-color: var(--color-surface);
+  backdrop-filter: blur(24px);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-glass);
+}
+
+/* ---------------------------------------------------------------------------
+   Task-row checkboxes: square is always selection, round is always
+   completion. The selection box stays the native
+   square `accent-teal` input; this is the round completion one: appearance-none
+   so the circle is ours, Teal fill + dark check when done (docs/03 §1 — Teal is
+   flow/healthy). Still a real `<input type="checkbox">`: role, state, keyboard
+   and screen-reader semantics come from the platform, only the paint is ours.
+   --------------------------------------------------------------------------- */
+.torrelume-complete-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+  border-radius: 9999px;
+  border: 2px solid var(--color-text-muted);
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 0.75rem 0.75rem;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+  outline: none;
+}
+
+.torrelume-complete-toggle:hover {
+  border-color: var(--color-teal);
+}
+
+.torrelume-complete-toggle:checked {
+  border-color: var(--color-teal);
+  background-color: var(--color-teal);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5 6.5 11 12 5' fill='none' stroke='%23000000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.torrelume-complete-toggle:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-teal);
+}
+
+.torrelume-complete-toggle:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torrelume-complete-toggle {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   AI-working ring, docs/03 §3: "AI n (orange ring, spinning dash when
+   ai_working_count > 0)". Appended tail-only, per this work package's file scope
+   (`CloudNode.tsx`/`canvas.css` own the rest of the cloud's layers).
+   --------------------------------------------------------------------------- */
+@keyframes ai-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The full ring drawn around the cloud, one layer behind `.cloud__body`. */
+.cloud__ai-orbit {
+  position: absolute;
+  inset: -6px;
+  border-radius: var(--radius-node);
+  border: 2px dashed var(--color-orange);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.cloud__ai-orbit--spinning {
+  will-change: transform;
+  animation: ai-ring-spin 6s linear infinite;
+}
+
+/* HITL-blocked AI work: the ring itself turns solid terracotta and carries a notch. */
+.cloud__ai-orbit--blocked {
+  border-color: var(--color-terracotta);
+}
+
+.cloud__ai-notch {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--color-terracotta);
+  box-shadow: 0 0 8px rgb(226 114 91 / 0.7);
+  transform: translateX(-50%);
+}
+
+/* The tiny dashed-circle icon inside the `AI n` chip spins in lockstep with the ring. */
+.cloud__ai-ring--spinning {
+  will-change: transform;
+  animation: ai-ring-spin 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud__ai-orbit--spinning,
+  .cloud__ai-ring--spinning {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Mobile foundations — `viewport-fit=cover` (src/app/layout.tsx) lets the app
+   paint under the notch and the iOS home indicator, so every *fixed* surface
+   pads itself back with `env(safe-area-inset-*)` instead of guessing.
+
+   `tap-target` is the 44 px minimum from the WCAG 2.2 target-size guidance; it
+   is applied to the controls that are genuinely tappable (buttons, links,
+   fields), never to the decorative chips and badges around them.
+   --------------------------------------------------------------------------- */
+@utility safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Every page pairs `safe-x` with `px-4 sm:px-6`, and the custom utility wins that
+   cascade, so the gutter silently became 0 on devices without a notch (the page content and the
+   analytics table hugged the screen edge). `safe-x` now carries the same gutter the pages asked
+   for, maxed with the inset, so the two can no longer fight. */
+@utility safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .safe-x {
+    padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+@utility tap-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Long ids, tokens and pasted URLs must never widen the page on a 375 px phone. */
+@media (max-width: 639px) {
+  body {
+    overflow-x: hidden;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Top bar — docs/03 §5 keeps it 56 px tall, plus whatever the device's notch
+   needs on top (`viewport-fit=cover`, src/app/layout.tsx). Height and the
+   horizontal gutter live here rather than as Tailwind utilities so the
+   `max(gutter, safe-area)` rule has a single, un-conflicting home.
+
+   The bar is the one row that must never wrap: on a 375 px phone it carries the
+   logo, the view toggle, the HITL counter, the live dot, inbox, new project and
+   settings, and `TopBar.tsx` drops the *labels* (not the controls) below `sm`.
+   --------------------------------------------------------------------------- */
+.torrelume-topbar {
+  height: calc(3.5rem + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .torrelume-topbar {
+    padding-left: max(1.25rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.25rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Mobile pass 2 — shared dialog geometry.
+
+   Every modal in the app is the same two elements: a `fixed inset-0` backdrop
+   that centres (or bottom-aligns) a glass panel. On a phone the panel has to be
+   full width inside the safe area, never taller than `100dvh`, and scroll
+   internally rather than push its buttons off the bottom of the screen — which
+   is what a `max-w-*` plus a fixed `p-4` backdrop was doing once the panel grew
+   a colour picker, a dropzone or a preview.
+
+   `--torrelume-dialog-gutter` is the one number both halves agree on.
+   --------------------------------------------------------------------------- */
+.torrelume-dialog-backdrop {
+  /* Every portalled dialog sits ABOVE the fixed top bar (`shell.css` z-index 60).
+     At z-50 the bar stayed lit and clickable through the backdrop and the help panel looked
+     like it was overlaying the bar. Tailwind's `z-50` on the same element loses to this rule. */
+  z-index: 70;
+  --torrelume-dialog-gutter: 0.75rem;
+  padding: var(--torrelume-dialog-gutter)
+    max(var(--torrelume-dialog-gutter), env(safe-area-inset-right, 0px))
+    max(var(--torrelume-dialog-gutter), env(safe-area-inset-bottom, 0px))
+    max(var(--torrelume-dialog-gutter), env(safe-area-inset-left, 0px));
+  padding-top: max(var(--torrelume-dialog-gutter), env(safe-area-inset-top, 0px));
+}
+
+.torrelume-dialog-panel {
+  max-height: calc(100dvh - 2 * var(--torrelume-dialog-gutter, 0.75rem));
+}
+
+@media (max-width: 639px) {
+  /* A phone has no room for a centred card with a margin on both sides. */
+  .torrelume-dialog-panel {
+    max-width: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .torrelume-dialog-backdrop {
+    --torrelume-dialog-gutter: 1rem;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Mobile pass 2 — horizontal-scroll tables.
+
+   The API keys and decision-log tables are wider than a phone. Rather than let
+   the whole settings page scroll sideways, the table's own wrapper scrolls
+   (`overflow-x: auto`, plus `-webkit-overflow-scrolling: touch` for momentum on
+   iOS) and a subtle gradient on the right edge hints that there is more to see.
+
+   The fade used to end in `rgb(0 0 0 / 0.5)` over a black glass
+   card, which is invisible in the dark theme. It now ends on the elevated surface
+   token with a hairline border on the same edge, and the scrollbar itself is
+   themed thin so a pointer user sees the affordance too.
+   --------------------------------------------------------------------------- */
+.torrelume-hscroll {
+  position: relative;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.torrelume-hscroll::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1.25rem;
+  border-right: 1px solid var(--color-border);
+  background: linear-gradient(to right, transparent, var(--color-bg-elev));
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   The kit: ADR-0022 (label and type rules), docs/03 §8.
+
+   Additive only: nothing above this line changes value.
+
+   Type scale, fixed: 12 / 13 / 14 / 16 / 20 / 24 px = `text-xs` / `text-data` /
+   `text-sm` / `text-base` / `text-xl` / `text-2xl`. `text-data` (13 px) is the
+   one size Tailwind does not ship: the size of a data row.
+
+   Page widths: `max-w-page` (70rem = the project panel's 1120 px) for app
+   pages, `max-w-reading` (45rem, about 80 characters of body text) for long
+   prose such as the Manual.
+
+   `--color-panel` is `--color-bg-elev` at 94 %: a panel or sheet over the
+   canvas is opaque enough that no node behind it competes with the text; the
+   blur that remains only softens the edge.
+
+   Breakpoints: `sm` (40rem, Tailwind's own) and `wide` (60rem). New layout
+   code uses those two and nothing else — except ADR-0022 A1 (27"
+   screens): `xwide` (100rem) and `max-w-dash` (100rem), only for the
+   dashboard pages that opt in with `PageContainer width="wide"`.
+   --------------------------------------------------------------------------- */
+@theme {
+  --text-data: 0.8125rem;
+  --text-data--line-height: calc(1.125 / 0.8125);
+
+  --container-page: 70rem;
+  --container-reading: 45rem;
+  --container-dash: 100rem;
+
+  --color-panel: color-mix(in oklab, var(--color-bg-elev) 94%, transparent);
+
+  --breakpoint-wide: 60rem;
+  --breakpoint-xwide: 100rem;
+}
+
+/* Field labels, table heads, section labels: sentence case, sans, 12 px,
+   medium, muted, no tracking, no capitals. Single-property utilities written
+   after it win (`label text-text` changes only the colour). */
+@utility label {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Control heights. Desktop: 36 px (`control`) or 32 px for dense rows
+   (`control-sm`). A coarse pointer (a finger) always gets at least 44 px. */
+@utility control {
+  min-height: 2.25rem;
+
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+  }
+}
+
+@utility control-sm {
+  min-height: 2rem;
+
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+  }
+}
+
+/* For a small control that must keep its painted size (a checkbox, an icon
+   button in a dense row): on a coarse pointer an invisible ::after grows the
+   hit area to at least 44 × 44 px around it, without moving the layout. */
+@utility touch-hit {
+  position: relative;
+
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* Panels and sheets: the opaque surface, the glass border and shadow; the
+   blur only shows at the edge. `glass` above stays for chrome (the top bar). */
+@utility panel {
+  background-color: var(--color-panel);
+  backdrop-filter: blur(24px);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-glass);
+}
+
+/* A hit-area ::after (`touch-hit`, `.row-box-hit`) is drawn over the control
+   it grows. The control itself stays on top of it: a click on the box lands on the box (what a
+   test runner or a screen reader's pointer expects), a click beside it on the label's ::after,
+   which toggles the same box. */
+.touch-hit input,
+.row-box-hit input {
+  position: relative;
+  z-index: 1;
+}
+
+/* A wide table that restacks under 40rem: it scrolls in its own region from
+   40rem up (`torrelume-hscroll`), and below that it is a list of labelled rows with nothing to scroll,
+   so neither the scroll nor the edge fade applies. */
+@media (width < 40rem) {
+  .torrelume-hscroll--from-sm {
+    overflow-x: visible;
+  }
+
+  .torrelume-hscroll--from-sm::after {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   iPhone, app on the home screen (iOS 26 and later) — the system draws a soft
+   blur just under the status bar (the "scroll edge effect"), about 38 px deep,
+   over whatever the page paints there. No CSS turns it off, and it sat on the
+   top of the bar: the logo and the "Novo" button looked smudged.
+   So where there is a top inset on iOS, every surface that reaches the
+   top edge starts its content 28 px lower. `min(inset, 1px) * 28` is 28 px
+   with an inset and 0 without one (Safari tab, desktop, Android).
+
+   The inset alone was not enough: this app has no translucent status bar, so
+   on the home screen iOS keeps the page below the status bar and reports a top
+   inset of 0, yet still draws the blur over the first pixels of the page.
+   So an installed app held upright gets
+   the 28 px whatever the inset says.
+   --------------------------------------------------------------------------- */
+:root {
+  --torrelume-edge-blur: 0px;
+}
+
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --torrelume-edge-blur: calc(min(env(safe-area-inset-top, 0px), 1px) * 28);
+  }
+
+  @media (display-mode: standalone) and (orientation: portrait) {
+    :root {
+      --torrelume-edge-blur: 28px;
+    }
+  }
+}
+
+.torrelume-topbar {
+  height: calc(3.5rem + env(safe-area-inset-top, 0px) + var(--torrelume-edge-blur));
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--torrelume-edge-blur));
+}
+
+.torrelume-dialog-backdrop {
+  padding-top: max(
+    var(--torrelume-dialog-gutter),
+    calc(env(safe-area-inset-top, 0px) + var(--torrelume-edge-blur))
+  );
+}
+
+/* ADR-0028 D1 — the Correio editor and the signature preview: what a mail client shows
+   (Tailwind's preflight strips list markers and quote styling). */
+.mail-editor p,
+.mail-signature p {
+  margin: 0 0 0.6em;
+}
+.mail-editor ul,
+.mail-signature ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.mail-editor ol,
+.mail-signature ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.mail-editor blockquote {
+  border-left: 2px solid var(--color-border);
+  padding-left: 0.8em;
+  color: var(--color-text-muted);
+}
+.mail-editor a,
+.mail-signature a {
+  color: var(--color-teal);
+  text-decoration: underline;
+}
+.mail-editor:focus-visible {
+  outline: none;
+}

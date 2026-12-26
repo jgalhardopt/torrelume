@@ -1,0 +1,106 @@
+# The one door of the stack: the app and Supabase share an address, told apart by path.
+#
+#   {$SITE_ADDRESS}   published. `:3000` by default (plain http); a domain name with docker/https.yml,
+#                     and then Caddy gets and renews the certificate.
+#   :8000             not published: the same Supabase routes for the app and for setup, plus the auth
+#                     server's email template.
+#
+# The published side has only what the browser uses. The app itself asks the auth server for codes and
+# checks them, so nobody can guess codes there past the app's limits.
+{
+	admin off
+	persist_config off
+	servers {
+		# Whose X-Forwarded-For is believed; nobody's by default. Read from the right, so an address a
+		# client puts in front does not count.
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+	}
+}
+
+# X-Client-IP is what the auth server counts callers by (GOTRUE_RATE_LIMIT_HEADER). It is always
+# overwritten, and so is X-Forwarded-For: one address, the client's.
+(client) {
+	header_up X-Client-IP {client_ip}
+	header_up X-Forwarded-For {client_ip}
+}
+
+(supabase) {
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999 {
+			import client
+		}
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000 {
+			import client
+		}
+	}
+	# Realtime finds its tenant in the first part of the host name.
+	handle /realtime/v1/websocket {
+		rewrite /socket/websocket
+		reverse_proxy realtime:4000 {
+			import client
+			header_up Host realtime-dev.supabase-realtime
+		}
+	}
+	handle_path /storage/v1/* {
+		reverse_proxy storage:5000 {
+			import client
+			header_up X-Forwarded-Prefix /storage/v1
+			# Uploads come from the app's own address, so a page among them must not run scripts.
+			header_down Content-Security-Policy "script-src 'none'; object-src 'self'; base-uri 'none'; form-action 'none'"
+			header_down X-Content-Type-Options nosniff
+		}
+	}
+}
+
+{$SITE_ADDRESS::3000} {
+	encode zstd gzip
+
+	# `route` keeps this order: what is closed is decided first.
+	route {
+		# The browser keeps its session fresh, reads its user and signs out.
+		@session {
+			path /auth/v1/token /auth/v1/user /auth/v1/logout
+			expression `({path} == "/auth/v1/token" && {method} == "POST" && {query.grant_type} == "refresh_token") || ({path} == "/auth/v1/user" && {method} == "GET") || ({path} == "/auth/v1/logout" && {method} == "POST")`
+		}
+		handle @session {
+			import supabase
+		}
+		# The table list of the API and the S3 protocol of the file store.
+		@closed path /auth/v1 /auth/v1/* /rest/v1 /rest/v1/ /storage/v1/s3 /storage/v1/s3/*
+		handle @closed {
+			respond 404
+		}
+		@supabase path /rest/v1/* /storage/v1/* /realtime/v1/websocket
+		handle @supabase {
+			import supabase
+		}
+		@unused path /realtime/v1 /realtime/v1/* /graphql/v1 /graphql/v1/* /functions/v1 /functions/v1/*
+		handle @unused {
+			respond 404
+		}
+		handle {
+			reverse_proxy app:3000 {
+				import client
+			}
+		}
+	}
+}
+
+:8000 {
+	route {
+		handle /healthz {
+			respond "ok"
+		}
+		handle_path /templates/* {
+			root * /srv/templates
+			file_server
+		}
+		import supabase
+		handle {
+			respond 404
+		}
+	}
+}

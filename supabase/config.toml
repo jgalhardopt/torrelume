@@ -1,0 +1,37 @@
+# Supabase CLI settings: the local stack (`supabase start`, used by `npm run setup -- local`) and the
+# project name for `supabase db push`. A cloud project does not read this file: `npm run setup -- cloud`
+# checks the same settings there and says what to change.
+project_id = "torrelume"
+
+[db]
+major_version = 17
+
+[db.seed]
+# supabase/seed.sql is demo data for development, loaded by hand (supabase/README.md).
+enabled = false
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+# One person signs in here, and setup creates that account. With sign-up open, anyone who can reach the
+# auth server could register one of their own.
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.email]
+# This switches sign-in by email on; new accounts stay closed by the setting above.
+enable_signup = true
+enable_confirmations = true
+# Eight digits that live for ten minutes, one mail a minute. The app counts on the ten minutes
+# (src/app/(auth)/login/login-guard.ts).
+otp_length = 8
+otp_expiry = 600
+max_frequency = "1m"
+
+[auth.email.template.magic_link]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/sign-in-code.html"
+
+[auth.rate_limit]
+# Codes checked in 5 minutes per caller. The app is one caller, and has stricter limits of its own.
+token_verifications = 60

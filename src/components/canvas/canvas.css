@@ -1,0 +1,1406 @@
+/* ---------------------------------------------------------------------------
+   React Flow, dressed in the app's tokens (docs/03-DESIGN-SYSTEM.md §1–3).
+
+   React Flow ships a light theme driven entirely by CSS custom properties, so the dark
+   theme below is a re-declaration of those variables rather than a pile of overrides.
+   The design tokens (--color-*) come from `src/app/globals.css`.
+   --------------------------------------------------------------------------- */
+@import "@xyflow/react/dist/style.css";
+
+.torrelume-canvas {
+  width: 100%;
+  height: 100%;
+  background: var(--color-bg);
+
+  --xy-background-color: var(--color-bg);
+  --xy-edge-stroke-default: var(--color-teal-dim);
+  --xy-edge-stroke-selected-default: var(--color-teal);
+  --xy-edge-stroke-width-default: 1.5;
+  --xy-connectionline-stroke-default: var(--color-teal);
+  --xy-connectionline-stroke-width-default: 2;
+
+  --xy-handle-background-color-default: var(--color-teal);
+  --xy-handle-border-color-default: var(--color-bg);
+
+  --xy-selection-background-color-default: color-mix(in srgb, var(--color-teal) 6%, transparent);
+  --xy-selection-border-default: 1px dotted var(--color-teal-dim);
+
+  --xy-controls-button-background-color-default: var(--color-surface);
+  --xy-controls-button-background-color-hover-default: color-mix(
+    in srgb,
+    var(--color-teal) 14%,
+    transparent
+  );
+  --xy-controls-button-color-default: var(--color-text);
+  --xy-controls-button-color-hover-default: var(--color-teal);
+  --xy-controls-button-border-color-default: var(--color-border);
+  --xy-controls-box-shadow-default: var(--shadow-glass);
+
+  --xy-minimap-background-color-default: color-mix(in srgb, var(--color-bg-elev) 72%, transparent);
+  --xy-minimap-mask-background-color-default: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  --xy-minimap-mask-stroke-color-default: var(--color-teal-dim);
+
+  --xy-attribution-background-color-default: transparent;
+}
+
+/* The attribution is a licence requirement, so it stays visible instead of
+   being hidden: 12 px at 80 % reads on the black canvas (5:1), and the minimap is lifted above it
+   (`.react-flow__minimap`, below) rather than sitting on top of it. */
+.torrelume-canvas .react-flow__attribution a {
+  color: var(--color-text-muted);
+  opacity: 0.8;
+  font-size: 12px;
+  /* A link is a control: 32 px high with a mouse (it drew 16),
+     44 px under a finger, without growing the line it sits on. */
+  position: relative;
+}
+
+.torrelume-canvas .react-flow__attribution a::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 2rem;
+  transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+  .torrelume-canvas .react-flow__attribution a::after {
+    height: 2.75rem;
+  }
+}
+
+.torrelume-canvas .react-flow__controls {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  backdrop-filter: blur(24px);
+  /* The controls sit over the canvas in the bottom-left corner, where a card can
+     slide under them: an opaque surface in the kit's colours and the panel shadow make them read
+     as chrome above the map, never as part of the card beneath. */
+  --xy-controls-button-background-color: var(--color-bg-elev);
+  --xy-controls-button-background-color-hover: var(--color-surface);
+  --xy-controls-button-border-color: var(--color-border);
+  background-color: var(--color-bg-elev);
+  box-shadow: var(--shadow-glass);
+}
+
+/* ADR-0022 D5 — 36 px on desktop, 44 px under a finger (the phone rule further down
+   keeps 44 px below 40rem; this covers a coarse pointer on a wide screen). */
+.torrelume-canvas .react-flow__controls-button {
+  width: 36px;
+  height: 36px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (pointer: coarse) {
+  .torrelume-canvas .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.torrelume-canvas .react-flow__controls-button svg {
+  fill: currentColor;
+}
+
+.torrelume-canvas .react-flow__minimap {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(24px);
+}
+
+/* docs/03 §3 — "Selected: 2px Teal ring, others dim to 70%". The dimming is done here,
+   in one rule, rather than by telling every node who else is selected. */
+.torrelume-canvas--has-selection .react-flow__node:not(.selected) .cloud {
+  opacity: 0.7;
+}
+
+.torrelume-canvas .react-flow__node {
+  /* The cloud paints its own box; React Flow's default node chrome is in the way. */
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: auto;
+  font-family: var(--font-sans);
+}
+
+/* Nodes are keyboardable but had no visible focus, and the graph's
+   edges were tab stops of their own (`edgesFocusable={false}` in `CanvasView`). A focused node
+   now wears the same 2 px Teal ring a selected cloud wears, so Tab into the canvas is legible. */
+.torrelume-canvas .react-flow__node:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+  border-radius: var(--radius-node);
+}
+
+/* ---------------------------------------------------------------------------
+   Project Cloud — docs/03 §3
+   --------------------------------------------------------------------------- */
+
+.cloud {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* The size lives on the React Flow wrapper (`graph-to-flow.ts` declares
+     `width`/`height` per node), and the card fills it. That is what makes a `<NodeResizer>`
+     drag repaint live: React Flow rewrites the wrapper's size on every frame of the drag, and
+     an inline `${size}px` on this element would fight it the whole way. No `overflow: hidden`
+     either — handles and resize controls sit half outside the box (`.board-node` says the same);
+     the cover clips itself with `border-radius`. */
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-node);
+  transition: opacity 160ms ease-out;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Layer 1: the only animated element, and the only one that gets `will-change`. The
+   `pulse-*` classes (and their prefers-reduced-motion fallback) live in globals.css. */
+.cloud__glow {
+  position: absolute;
+  inset: 8px;
+  border-radius: var(--radius-node);
+  pointer-events: none;
+  will-change: box-shadow;
+}
+
+/* Layer 2: the border. A background rather than `border-color`, so the urgent/HITL tone
+   can be the full `--gradient-heat` (docs/03 §3). */
+.cloud__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-node);
+  background: var(--cloud-ring);
+  pointer-events: none;
+}
+
+/* Layer 3: the glass interior, inset by the 2px ring. */
+.cloud__body {
+  position: absolute;
+  inset: 2px;
+  border-radius: calc(var(--radius-node) - 2px);
+  background-color: var(--color-bg-elev);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+
+/* docs/03 §3 — "Density also raises the inner particle/noise opacity from 0.15 to 0.6
+   (CSS radial gradients, no canvas per node)". `--cloud-blend` is the Teal→Terracotta
+   blend for this cloud's urgency. */
+.cloud__density {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--cloud-density, 0.15);
+  background:
+    radial-gradient(circle at 26% 28%, var(--cloud-blend) 0%, transparent 46%),
+    radial-gradient(circle at 74% 62%, var(--cloud-swatch) 0%, transparent 42%),
+    radial-gradient(circle at 48% 86%, var(--cloud-blend) 0%, transparent 38%);
+}
+
+.cloud--selected .cloud__ring {
+  box-shadow: 0 0 0 2px var(--color-teal);
+}
+
+.cloud__badges {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+}
+
+.cloud__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  padding: 1px 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-bg) 45%, transparent);
+}
+
+.cloud__badge--hitl {
+  color: var(--color-terracotta);
+  border-color: color-mix(in srgb, var(--color-terracotta) 45%, transparent);
+  background: color-mix(in srgb, var(--color-terracotta) 12%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--color-terracotta) 45%, transparent);
+}
+
+.cloud__badge--ai {
+  color: var(--color-orange);
+  border-color: color-mix(in srgb, var(--color-orange) 45%, transparent);
+  background: color-mix(in srgb, var(--color-orange) 10%, transparent);
+}
+
+/* The spinning dash of docs/03 §3. */
+.cloud__ai-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  border: 1.5px dashed var(--color-orange);
+}
+
+.cloud__badge--overdue {
+  color: var(--color-terracotta);
+  border-color: color-mix(in srgb, var(--color-terracotta) 45%, transparent);
+}
+
+.cloud__label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cloud__name {
+  margin: 0;
+  color: var(--color-text);
+  /* ADR-0022 D1 — on the scale (16 px, was 15), with no tracking (D2). */
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cloud__summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 11 px, not 10: at the old size the line was unreadable on a 1440 px screen, a
+   common laptop size. `CloudNode` drops it entirely when both counts are 0. */
+.cloud__counts {
+  margin: 2px 0 0;
+  display: flex;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* docs/03 §3 — the connection grab point, one per side (`RimHandles.tsx`).
+   React Flow only completes a connection when the pointer is released *on* a handle or
+   within `connectionRadius` of one, so the hit area is what decides whether dragging a wire
+   between two clouds works at all. The handle itself is therefore a 24 px transparent box
+   (44 px on coarse pointers, below) and the visible Teal dot is painted by `::after`, which
+   keeps the silhouette clean without shrinking the target. The box stays centred on the
+   cloud edge; where an edge attaches is decided by `EditableEdge`, not by the dot. */
+.cloud__handle {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  /* Above `.cloud__drop`, so the two rim dots stay the thing a drag starts from. */
+  z-index: 1;
+  border: none;
+  background: transparent;
+  border-radius: 9999px;
+}
+
+/* The drop box: the whole cloud, as one invisible target handle.
+
+   React Flow resolves the end of a drag either by the handle *under the pointer* or, failing
+   that, by the nearest handle *centre* within `CONNECTION_RADIUS`. Both readings used to point
+   at a 9 px dot on the rim, so at a zoomed-out fit view a wire released on cloud A was regularly
+   awarded to cloud B. Giving the node a handle its own size puts its centre at the node's centre
+   and its box under the pointer, and "dropped on this cloud" wins outright.
+
+   It paints nothing (no `::after` dot — the rim handles own the affordance) and it is not
+   hit-testable while idle: `isConnectableStart={false}` in `CloudNode.tsx` withholds React
+   Flow's `connectionindicator` class, whose `pointer-events: all` only arrives once a
+   connection is in flight. Without that, a click anywhere on a cloud would start a wire
+   instead of dragging the node. */
+.cloud__drop {
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  /* Undo `.react-flow__handle-left`, which centres a rim dot on the edge. */
+  transform: none;
+  border: none;
+  background: transparent;
+  border-radius: inherit;
+}
+
+.cloud__handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: var(--color-teal);
+  border: 2px solid var(--color-bg);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+.cloud:hover .cloud__handle::after,
+.cloud--selected .cloud__handle::after,
+.react-flow__node.selected .cloud__handle::after,
+.cloud__handle.connectingfrom::after,
+.cloud__handle.connectingto::after {
+  opacity: 1;
+}
+
+/* A finger has no hover state to reveal the dot with, so on touch it is always visible and
+   the target grows to the 44 px minimum the rest of the shell already uses. */
+@media (pointer: coarse) {
+  .cloud__handle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cloud__handle::after {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Floating tag node (ADR-0008 §2)
+
+   A tag is a node, not a badge: it floats over the graph, carries its own position and is
+   dragged like a cloud. It is painted from one custom property (`--tag-node-colour`, set by
+   `TagNode.tsx` from the closed `tag_colour` enum), so there is exactly one brand colour per
+   pill and no inline style beyond that variable.
+   --------------------------------------------------------------------------- */
+
+.tag-node__anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.tag-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 220px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--tag-node-colour) 50%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--tag-node-colour) 12%,
+    color-mix(in srgb, var(--color-bg) 75%, transparent)
+  );
+  color: var(--tag-node-colour);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+  transition:
+    opacity 160ms ease-out,
+    box-shadow 160ms ease-out;
+}
+
+.tag-node__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-node__count {
+  opacity: 0.8;
+}
+
+/* The pill the user is filtering by: a ring in its own colour, so the highlight reads even
+   when everything around it has dimmed. */
+.tag-node--active,
+.tag-node--selected {
+  box-shadow: 0 0 0 1px var(--tag-node-colour);
+}
+
+.tag-node--active {
+  background: color-mix(
+    in srgb,
+    var(--tag-node-colour) 22%,
+    color-mix(in srgb, var(--color-bg) 75%, transparent)
+  );
+}
+
+/* Derived edges attach here; nothing may be dragged out of a tag (`connectable: false`). */
+.tag-node__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   The board title card.
+
+   A tag pill whispers over a cloud; a board titles a whole region of the matrix, so it is a
+   240x140 card with the title in the display face and the member count in mono. The image is
+   *background*: it sits behind a scrim at low opacity, because the title has to stay legible —
+   that is the entire point of grouping "Studio" under one name.
+
+   One custom property (`--board-node-colour`, set by `BoardNode.tsx` from the closed
+   `tag_colour` enum) drives the border, the glass tint and the count, so there is exactly one
+   brand colour per card and no inline style beyond that variable.
+   --------------------------------------------------------------------------- */
+
+.board-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  /* 240×140 is now the *declared node size* (`BOARD_NODE_WIDTH`/`HEIGHT` in
+     `graph-to-flow.ts`) or the owner's `node_width`/`node_height` override; the card fills
+     whatever the wrapper says, so a resize drag repaints live. */
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  /* No `overflow: hidden` here: React Flow handles sit half outside the box and a clipped
+     handle never receives the mousedown that starts a connection. The image and the
+     gradient clip themselves with `border-radius: inherit` instead. */
+  overflow: visible;
+  border-radius: var(--radius-node);
+  border: 1px solid color-mix(in srgb, var(--board-node-colour) 45%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--board-node-colour) 8%,
+    color-mix(in srgb, var(--color-bg) 82%, transparent)
+  );
+  backdrop-filter: blur(24px);
+  color: var(--color-text);
+  cursor: grab;
+  user-select: none;
+  transition:
+    opacity 160ms ease-out,
+    box-shadow 160ms ease-out,
+    border-color 160ms ease-out;
+}
+
+/* The image never competes with the title: dimmed, desaturated a touch, and under a scrim.
+   `contain`, not `cover`: the thumb is a square, letterboxed canvas already, and a
+   card cropping it again would put the crop back that `optimizeSquareThumb` removed. */
+.board-node__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+  /* `boards.image_opacity`, set as a custom property by `BoardNode`. The fallback is
+     the column default, so a card rendered before the property lands looks the same. */
+  opacity: var(--board-node-image-opacity, 0.35);
+  filter: saturate(0.85);
+  pointer-events: none;
+}
+
+.board-node__image + .board-node__body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-node);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--color-bg) 85%, transparent),
+    color-mix(in srgb, var(--color-bg) 25%, transparent)
+  );
+  pointer-events: none;
+}
+
+.board-node__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.board-node__title {
+  position: relative;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* 11 px for the same reason `.cloud__counts` is, and hidden by `BoardNode` at zero. */
+.board-node__count {
+  position: relative;
+  color: var(--board-node-colour);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* The card in focus: a ring in its own colour, so the group reads even when the rest dimmed. */
+.board-node--active,
+.board-node--selected {
+  box-shadow: 0 0 0 1px var(--board-node-colour);
+  border-color: color-mix(in srgb, var(--board-node-colour) 70%, transparent);
+}
+
+.board-node--active {
+  background: color-mix(
+    in srgb,
+    var(--board-node-colour) 16%,
+    color-mix(in srgb, var(--color-bg) 82%, transparent)
+  );
+}
+
+/* Edit glyph: hidden until the card is hovered or focused, so the card stays a title. */
+.board-node__edit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--board-node-colour) 45%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  color: var(--board-node-colour);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.board-node:hover .board-node__edit,
+.board-node__edit:focus-visible {
+  opacity: 1;
+}
+
+.board-node__edit:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 1px;
+}
+
+/* The board's connection grab points (one per side), the same shape as
+   `.cloud__handle`: a 24 px
+   transparent hit box (44 px on coarse pointers) with the visible dot painted by `::after`, so
+   the card's silhouette stays clean while the target stays reachable. The dot is the *board's*
+   colour rather than Teal, because the wire it starts is a membership, not a dependency, and the
+   connection line `CanvasView` draws while dragging matches it.
+
+   `z-index` lifts it over `.board-node__image`, which is absolutely positioned across the card. */
+.board-node__handle {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  z-index: 2;
+  border: none;
+  background: transparent;
+  border-radius: 9999px;
+}
+
+.board-node__handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: var(--board-node-colour);
+  border: 2px solid var(--color-bg);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+/* The card's drop box, the twin of `.cloud__drop` (see there for why it is only
+   hit-testable while a wire is in flight). `z-index` keeps it over the image and the ✎ glyph
+   but under the two rim handles. */
+.board-node__drop {
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: none;
+  background: transparent;
+  border-radius: inherit;
+}
+
+/* The affordance appears on hover or selection — the same rule the clouds follow, so "this can
+   be wired" looks identical wherever the user points. */
+.board-node:hover .board-node__handle::after,
+.board-node--selected .board-node__handle::after,
+.react-flow__node.selected .board-node__handle::after,
+.board-node__handle.connectingfrom::after,
+.board-node__handle.connectingto::after {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .board-node__handle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .board-node__handle::after {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-node,
+  .board-node__edit,
+  .board-node__handle::after {
+    transition: none;
+  }
+
+  /* Without a transition the glyph would never appear for a reduced-motion reader. */
+  .board-node__edit {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The background region (docs/01 §9.9).
+
+   Translucent boxes that mark the areas where projects live: a rounded rectangle in one brand colour, drawn *behind* the graph,
+   loud enough to group and quiet enough to ignore.
+
+   Two custom properties carry every paint decision, both set by `RegionNode.tsx`:
+   `--region-node-colour` (the closed `tag_colour` enum) and `--region-node-opacity` (the owner's
+   slider, 0.02-0.6). The border uses `--region-node-border-opacity`, which is twice the fill, so
+   one control keeps the two in proportion.
+
+   **Pointer events.** React Flow gives every node a `pointer-events: all` wrapper sized to the
+   node, which for a 480x320 backdrop would eat every click meant for the clouds on top of it.
+   The wrapper is made inert by an *inline* style (`toRegionNodes`) rather than a rule here —
+   React Flow writes `pointer-events` inline too, and a stylesheet cannot outrank that without
+   `!important`. Only three things take events back: the 12 px edge strips (the drag target),
+   the title chip, and `<NodeResizer>`'s handles. Everything else falls through to the canvas
+   underneath, which is what "background" has to mean.
+   --------------------------------------------------------------------------- */
+
+.region-node {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-node);
+  background: color-mix(
+    in srgb,
+    var(--region-node-colour) calc(var(--region-node-opacity) * 100%),
+    transparent
+  );
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--region-node-colour) calc(var(--region-node-border-opacity) * 100%),
+      transparent
+    );
+  /* Inherited by the strips and the chip; they opt back in individually. */
+  pointer-events: none;
+  user-select: none;
+  transition: border-color 160ms ease-out;
+}
+
+/* Selected: the border goes solid in the region's own colour, so "this is the box Delete will
+   remove" is unmistakable even at 2 % fill. No glow — a backdrop never pulses (docs/03 §2). */
+.region-node--selected {
+  border-color: var(--region-node-colour);
+}
+
+/* The 12 px grab strips. Four elements rather than one bordered box, because a single element
+   with a transparent border is hit-tested across its *whole* area, which would put the fill back
+   in the way of the clouds. `cursor: grab` on the strip alone is also the honest affordance:
+   this edge moves the region, the middle does not. */
+.region-node__grab {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.region-node__grab[data-edge="top"],
+.region-node__grab[data-edge="bottom"] {
+  left: 0;
+  right: 0;
+  height: 12px;
+}
+
+.region-node__grab[data-edge="top"] {
+  top: 0;
+}
+
+.region-node__grab[data-edge="bottom"] {
+  bottom: 0;
+}
+
+.region-node__grab[data-edge="left"],
+.region-node__grab[data-edge="right"] {
+  top: 0;
+  bottom: 0;
+  width: 12px;
+}
+
+.region-node__grab[data-edge="left"] {
+  left: 0;
+}
+
+.region-node__grab[data-edge="right"] {
+  right: 0;
+}
+
+/* The title, top-left, in sentence-case sans (ADR-0022 D2: mono is for ids and figures only).
+   It is the region's other grab target and the only way to select one, so it is always opaque
+   however faint the fill is. */
+.region-node__chip {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 28px);
+  pointer-events: auto;
+  cursor: grab;
+  /* Undo the pane's zoom for the chip alone, so its CSS size is its screen
+     size at any zoom. The var is set by `RegionNode.tsx` from the live viewport. */
+  transform: scale(var(--region-chip-scale, 1));
+  transform-origin: top left;
+}
+
+.region-node__title {
+  color: var(--region-node-colour);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An unnamed region still needs a handle to grab, so the placeholder is shown dimmed
+   rather than left blank. */
+.region-node__title[data-untitled="true"] {
+  opacity: 0.75;
+}
+
+.region-node__input {
+  width: 14ch;
+  min-width: 8ch;
+  max-width: 24ch;
+  border: 1px solid color-mix(in srgb, var(--region-node-colour) 60%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  color: var(--color-text);
+  padding: 1px 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  outline: none;
+}
+
+.region-node__input:focus-visible {
+  border-color: var(--color-teal);
+}
+
+/* Edit glyph: hidden until the region is hovered or focused, the same rule the board card
+   follows, so "this opens its panel" looks identical wherever the user points. */
+.region-node__edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--region-node-colour) 45%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  color: var(--region-node-colour);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.region-node__chip:hover .region-node__edit,
+.region-node--selected .region-node__edit,
+.region-node__edit:focus-visible {
+  opacity: 1;
+}
+
+.region-node__edit:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 1px;
+}
+
+/* A finger has no hover, so the glyph is always on and grows to the 44 px
+   target the rest of the shell uses. The chip's counter-scale (above) means 44 px CSS is 44 px
+   on screen at any canvas zoom. */
+@media (pointer: coarse) {
+  .region-node__edit {
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+  }
+
+  .region-node__chip {
+    gap: 10px;
+  }
+}
+
+/* `<NodeResizer>` renders its handles inside the node, so they have to opt back into pointer
+   events like everything else that is interactive here. */
+.torrelume-canvas .react-flow__node-region .react-flow__resize-control {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .region-node,
+  .region-node__edit {
+    transition: none;
+  }
+
+  /* Without a transition the glyph would never appear for a reduced-motion reader. */
+  .region-node__edit {
+    opacity: 1;
+  }
+}
+
+/* "Região removida · Anular". Same slot and same glass as the notice chip, with the
+   undo as a Teal button: a region is deleted without a confirmation (nothing it owns can be
+   lost), so the safety net is here rather than in a modal. */
+.torrelume-canvas__undo {
+  position: absolute;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg-elev) 72%, transparent);
+  color: var(--color-text-muted);
+  padding: 6px 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  backdrop-filter: blur(24px);
+}
+
+.torrelume-canvas__undo button {
+  color: var(--color-teal);
+  cursor: pointer;
+}
+
+.torrelume-canvas__undo button:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+
+/* The tag/board focus: linked clouds keep full opacity, everything else drops to 0.55. Done in
+   one rule from a class `graph-to-flow.ts` puts on the node, so no node re-renders to dim.
+   Was 0.35 — on a 1900 px screen at canvas zoom the dimmed nodes read as black, and a
+   stray board click looked like a broken page. 0.55 keeps them legibly "behind". */
+.torrelume-canvas .react-flow__node.torrelume-node--dim {
+  opacity: 0.55;
+  transition: opacity 160ms ease-out;
+}
+
+/* ---------------------------------------------------------------------------
+   Inactive nodes (docs/01 §9.11, docs/03 §3)
+
+   `status = 'paused'` on a project or a board. The node is *quiet*, not gone: it keeps every
+   interaction it had (selectable, draggable, connectable, and its dialog still opens), so the
+   only thing that changes is how loudly it reads. 0.4 rather than the filter's 0.35 because a
+   paused node is a permanent state of the graph and has to stay legible, where a dim is a
+   momentary answer to a filter.
+   --------------------------------------------------------------------------- */
+.torrelume-canvas .react-flow__node.torrelume-node--paused {
+  opacity: 0.4;
+  transition: opacity 160ms ease-out;
+}
+
+/* Both at once — paused *and* outside the active filter. Stated rather than left to source
+   order: the quieter of the two is the honest answer, and an explicit rule cannot be broken by
+   someone moving a block in this file. */
+.torrelume-canvas .react-flow__node.torrelume-node--paused.torrelume-node--dim {
+  opacity: 0.4;
+}
+
+/* No pulse on a paused node. The pulse says "there is open work here moving"; on something the
+   owner switched off it would be a lie, and a canvas full of them is the noise pausing exists to
+   quieten. The glow layer stays (it is what rounds the node's halo), it simply stops animating. */
+.torrelume-canvas .react-flow__node.torrelume-node--paused .cloud__glow {
+  animation: none;
+  box-shadow: none;
+}
+
+.torrelume-canvas .react-flow__node.torrelume-node--paused .cloud__ai-orbit,
+.torrelume-canvas .react-flow__node.torrelume-node--paused .cloud__ai-ring {
+  animation: none;
+}
+
+/* ---------------------------------------------------------------------------
+   The cloud / board resize handles
+
+   `<NodeResizer>` is rendered inside the node and only while it is selected (`CloudNode`,
+   `BoardNode`), so these rules only ever apply to one node at a time. The `z-index` is the load
+   bearing part: `.cloud__drop` sits at 0 and the four rim handles at 1–2, and a corner handle
+   underneath either of them would start a connection instead of a resize.
+   --------------------------------------------------------------------------- */
+.torrelume-canvas .react-flow__node-cloud .react-flow__resize-control,
+.torrelume-canvas .react-flow__node-board .react-flow__resize-control {
+  z-index: 3;
+  pointer-events: auto;
+}
+
+/* The corner grips: small, square, in the node's own colour (`color=` on the component), with a
+   dark outline so they read over a cover image as well as over the canvas. */
+.torrelume-canvas .react-flow__node-cloud .react-flow__resize-control.handle,
+.torrelume-canvas .react-flow__node-board .react-flow__resize-control.handle {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--color-bg);
+  border-radius: 2px;
+}
+
+/* The edge lines are only a hit strip; they should never draw a rectangle around the node —
+   the ring (`.cloud__ring`) and the card border already say "selected". */
+.torrelume-canvas .react-flow__node-cloud .react-flow__resize-control.line,
+.torrelume-canvas .react-flow__node-board .react-flow__resize-control.line {
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag-node,
+  .torrelume-canvas .react-flow__node.torrelume-node--dim,
+  .torrelume-canvas .react-flow__node.torrelume-node--paused {
+    transition: none;
+  }
+}
+
+/* docs/03 §5 — "Toasts bottom-center, mono, Teal for success, Terracotta for failures".
+   Until a toast host exists this is where a rejected canvas write is reported. */
+.torrelume-canvas__error {
+  position: absolute;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(520px, calc(100% - 32px));
+  margin: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--color-terracotta) 45%, transparent);
+  background: color-mix(in srgb, var(--color-terracotta) 12%, transparent);
+  color: var(--color-terracotta);
+  padding: 6px 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  backdrop-filter: blur(24px);
+}
+
+/* The quiet chip in the same slot. "Already on that board" is not a failure, so it is
+   muted glass rather than Terracotta: it tells the user why the wire they dropped changed
+   nothing, without claiming something went wrong. */
+.torrelume-canvas__notice {
+  position: absolute;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(520px, calc(100% - 32px));
+  margin: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg-elev) 72%, transparent);
+  color: var(--color-text-muted);
+  padding: 6px 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  backdrop-filter: blur(24px);
+}
+
+/* Empty canvas — docs/03 §7. */
+.torrelume-canvas__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.torrelume-canvas__empty-cloud {
+  width: 160px;
+  height: 160px;
+  border-radius: var(--radius-node);
+  border: 1px solid color-mix(in srgb, var(--color-teal-dim) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud,
+  .cloud__handle::after {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Phones — the canvas chrome shrinks out of the way.
+
+   The minimap is a 200×150 glass panel in the bottom-right corner: on a 375 px
+   screen that is a fifth of the canvas covering the clouds it is supposed to
+   summarise, and pinch-zoom already does its job. It is hidden below `sm`.
+
+   The zoom buttons stay (they are the only non-gesture way to reach `fitView`)
+   but grow from React Flow's 26 px to a 44 px thumb target, and both panels lift
+   clear of the iOS home indicator with `env(safe-area-inset-bottom)`.
+   --------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  .torrelume-canvas .react-flow__minimap {
+    display: none;
+  }
+
+  .torrelume-canvas .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .torrelume-canvas .react-flow__controls-button svg {
+    max-width: 16px;
+    max-height: 16px;
+  }
+}
+
+.torrelume-canvas .react-flow__panel.bottom {
+  margin-bottom: calc(15px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The minimap is a bottom panel too, so it needs more than the generic 15 px
+   to clear the attribution line in the same corner. Same specificity as the rule above and
+   later, so it wins for `.react-flow__minimap` alone; the controls at bottom-left keep 15 px. */
+.torrelume-canvas .react-flow__panel.react-flow__minimap {
+  margin-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+}
+
+.torrelume-canvas .react-flow__panel.left {
+  margin-left: calc(15px + env(safe-area-inset-left, 0px));
+}
+
+.torrelume-canvas .react-flow__panel.right {
+  margin-right: calc(15px + env(safe-area-inset-right, 0px));
+}
+
+/* ---------------------------------------------------------------------------
+   Project cover (ADR-0008 §1)
+
+   A dimmed backdrop inside `.cloud__body`, under `.cloud__density` and the label. The body
+   already clips and rounds, so the radius here only matters while the image decodes. 0.35 is
+   the highest opacity at which the density gradients and the `pulse-*` glow still read as the
+   loudest thing on the node (docs/03 §2–3) — the cover is texture, not content, which is why
+   it is `aria-hidden` in the DOM and inert here.
+   --------------------------------------------------------------------------- */
+/* `contain`, not `cover`: the thumb itself is already a square canvas
+   (`makeVariants` → `optimizeSquareThumb`) with the source centred and letterboxed, so this only
+   has to not re-crop it. A horizontal image renders entirely and
+   leaves empty space above and below. Centred by `inset: 0` + `object-fit: contain`. */
+.cloud__cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-node);
+  /* `projects.cover_opacity`, set as a custom property by `CloudNode`; 0.35 (the
+     column default) replaces the hard-coded 0.35, because the title could not be read over a
+     bright logo at a fixed value. */
+  opacity: var(--cloud-cover-opacity, 0.35);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Editable connective lines (docs/01 §9.8, docs/03 §3)
+
+   Two surfaces, both deliberately quiet: the canvas is a graph of clouds, and a
+   line's caption is an annotation on it, not a competitor.
+
+   `.torrelume-edge-label` is the HTML chip `EditableEdge` renders through
+   `EdgeLabelRenderer` — one rule for a project edge and a board spoke alike,
+   which is the whole reason the label is not React Flow's SVG `<text>`. The
+   wrapper is `pointer-events: none` so a caption never swallows a click meant
+   for the wire underneath; only the ✎ button takes pointer events back.
+   --------------------------------------------------------------------------- */
+.torrelume-edge-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.torrelume-edge-label__text {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg-elev) 78%, transparent);
+  color: var(--color-text-muted);
+  padding: 2px 6px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Only drawn while the line is selected, so it never adds noise at rest. 24 px is
+   the largest affordance that still reads as a glyph on the wire rather than a
+   node; the pointer target is the whole chip. */
+.torrelume-edge-label__edit {
+  pointer-events: all;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--color-teal) 60%, transparent);
+  background: color-mix(in srgb, var(--color-teal) 12%, transparent);
+  color: var(--color-teal);
+  font-size: 12px;
+  line-height: 1;
+  transition: background 120ms ease-out;
+}
+
+.torrelume-edge-label__edit:hover,
+.torrelume-edge-label__edit:focus-visible {
+  background: color-mix(in srgb, var(--color-teal) 24%, transparent);
+  outline: none;
+}
+
+/* ---------------------------------------------------------------------------
+   The editor panel. Bottom-centre rather than a centred modal: the owner is
+   describing a line they are looking at, so the canvas stays visible and the
+   live preview stays in view. It sits above the error/notice chips, which share
+   the same slot, and lifts clear of the iOS home indicator.
+   --------------------------------------------------------------------------- */
+/* `RegionDialog` is the same panel in the same slot for the same reason (the owner is
+   describing something they are looking at), so it shares the geometry rather than restating it. */
+.torrelume-edge-editor,
+.torrelume-region-dialog {
+  position: fixed;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(320px, calc(100vw - 32px));
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-panel);
+  border-width: 1px;
+  padding: 14px;
+}
+
+.torrelume-edge-editor__swatch {
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-text-muted);
+}
+
+.torrelume-edge-editor__colour,
+.torrelume-region-dialog__colour {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+
+.torrelume-edge-editor__colour.is-active,
+.torrelume-region-dialog__colour.is-active {
+  border-color: var(--color-text);
+  transform: scale(1.1);
+}
+
+.torrelume-edge-editor__colour:focus-visible,
+.torrelume-region-dialog__colour:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torrelume-edge-label__edit,
+  .torrelume-edge-editor__colour,
+  .torrelume-region-dialog__colour {
+    transition: none;
+  }
+
+  .torrelume-edge-editor__colour.is-active,
+  .torrelume-region-dialog__colour.is-active {
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Mobile pass 2 — the bottom slot on a phone.
+
+   Three things share the bottom of the canvas: the zoom/fit controls (bottom
+   left), the status/undo/error chips (bottom centre) and the edge/region panel.
+   At 375 px the centred chips are 343 px wide, which put them straight on top of
+   the `fitView` button — the one control that is not a gesture. Below `sm` the
+   chips therefore start to the right of the control column instead of being
+   centred, and the panels become a real bottom sheet: full width inside the safe
+   area, never taller than the viewport, scrolling internally.
+   --------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  .torrelume-canvas__error,
+  .torrelume-canvas__notice,
+  .torrelume-canvas__undo {
+    left: calc(68px + env(safe-area-inset-left, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    transform: none;
+    max-width: none;
+    text-align: left;
+  }
+
+  /* Swatches, radios and the opacity slider are 13–26 px on a mouse; on a thumb they are
+     the 44 px WCAG 2.2 target. Only the hit area grows — the swatch still reads as a dot
+     because the ring is drawn by the border, not by the box. */
+  .torrelume-edge-editor__colour,
+  .torrelume-region-dialog__colour {
+    width: 44px;
+    height: 44px;
+  }
+
+  .torrelume-edge-editor input[type="radio"],
+  .torrelume-edge-editor input[type="checkbox"],
+  .torrelume-region-dialog input[type="radio"],
+  .torrelume-region-dialog input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+  }
+
+  .torrelume-edge-editor input[type="range"],
+  .torrelume-region-dialog input[type="range"] {
+    height: 44px;
+  }
+
+  .torrelume-edge-editor,
+  .torrelume-region-dialog {
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    width: auto;
+    transform: none;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    /* 4.5rem clears the top bar; the sheet can never be taller than the screen. */
+    max-height: min(72dvh, calc(100dvh - 4.5rem));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The overview form of a project cloud.
+
+   Zoomed out past `READABLE_ZOOM` (1) the smallest card text measures under 12 px, so the card drops to
+   the name alone: no badges, no summary, no counts. `CloudNode` sets `--cloud-overview-name`
+   (14 px, or 12 px under zoom 0.6, `OVERVIEW_SMALL_BELOW`, divided by the zoom) so the name keeps that size on screen.
+   The name is laid out by `overviewLines` as at most two lines of whole words (it used
+   to wrap with `overflow-wrap: anywhere`, which broke "Hermes" into "Herme s"); each line is
+   one span that never wraps, and is clipped with an ellipsis should a name run wider than the
+   estimate. The pulse, the ring and the heat colours are untouched: they carry the urgency.
+   --------------------------------------------------------------------------- */
+.cloud__badges[hidden] {
+  display: none;
+}
+
+.cloud--overview .cloud__label {
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+}
+
+.cloud--overview .cloud__body {
+  padding-inline: 8px;
+}
+
+.cloud--overview .cloud__label {
+  width: 100%;
+}
+
+.cloud--overview .cloud__name {
+  max-width: 100%;
+  font-size: var(--cloud-overview-name, 15px);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.cloud--overview .cloud__name-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Under 40rem the canvas only reads (`canvas-mode.ts`): the rim dots must not start a
+   wire, and are not drawn. `nodesConnectable` is off too; this keeps the dots from looking
+   like something to grab. */
+@media (max-width: 639px) {
+  .torrelume-canvas .react-flow__handle {
+    pointer-events: none;
+    opacity: 0;
+  }
+}

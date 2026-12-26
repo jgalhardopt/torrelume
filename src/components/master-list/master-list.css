@@ -1,0 +1,317 @@
+/* ---------------------------------------------------------------------------
+   Master List table chrome (docs/03-DESIGN-SYSTEM.md §5: "same area,
+   TanStack table, sticky header"). Tokens come from `src/app/globals.css`.
+
+   The columns hold at every width.
+   The list is a size container, so the layout follows the width the list
+   actually has, not the window's:
+
+     under 40rem   cards (the same <tr>, re-flowed; see the end of the file)
+     40–60rem      select · urgency · title · status · deadline · complete
+     60–75rem      + project, assignee; the deadline gets its bar
+     from 75rem    + creator, updated
+
+   The table is `table-layout: fixed`: every column but the title has a fixed
+   width (set on its <th>), and the title takes what is left, which the tiers
+   above keep at 16rem or more. It used to be an auto layout in which the title
+   lost every tug of war and collapsed to ~40 px. 40rem and 60rem are the
+   kit's two breakpoints; 75rem only decides how many columns the table shows.
+   --------------------------------------------------------------------------- */
+.master-list {
+  container: master-list / inline-size;
+}
+
+/* The toolbar between 60 and 80rem. Its inline filters took three or four rows
+   there (search and four selects, then seven status chips, then the creator chips). In that
+   range the secondary ones (Tag, Board, "Mostrar", "Criadas por") fold behind "Mais filtros",
+   which opens the same sheet as the phone's "Filtros", so the bar is two rows: the fields, then
+   the status chips. Unlayered, so it wins over the `wide:` display utilities it overrides. */
+.master-list__more {
+  display: none;
+}
+
+@container master-list (width >= 60rem) and (width < 80rem) {
+  .master-list__more {
+    display: inline-flex;
+  }
+
+  .master-list__fold {
+    display: none;
+  }
+}
+
+.master-list__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--text-data);
+  line-height: var(--text-data--line-height);
+}
+
+.master-list__head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--color-bg-elev);
+}
+
+/* The head's type is the `label` utility (sentence case, 12 px, sans). */
+.master-list__th {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.master-list__row {
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+
+.master-list__row:hover {
+  background-color: color-mix(in oklab, var(--color-teal) 6%, transparent);
+}
+
+.master-list__row:focus-visible {
+  background-color: color-mix(in oklab, var(--color-teal) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-teal);
+}
+
+.master-list__cell {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+/* The narrow columns either side of the title: the boxes and the priority dot.
+   (Table only: a card sets its own spacing.) */
+@container master-list (width >= 40rem) {
+  .master-list__th:is([data-col="select"], [data-col="urgency"], [data-col="complete"]),
+  .master-list__cell:is([data-col="select"], [data-col="urgency"], [data-col="complete"]) {
+    padding-inline: 0.5rem;
+  }
+}
+
+.master-list__cell:is(
+  [data-col="project"],
+  [data-col="creator"],
+  [data-col="assignee"],
+  [data-col="status"],
+  [data-col="deadline"],
+  [data-col="updated"]
+) {
+  overflow: hidden;
+}
+
+.master-list__th[data-col="select"] {
+  width: 2.5rem;
+}
+.master-list__th[data-col="urgency"] {
+  width: 1.75rem;
+}
+.master-list__th[data-col="project"] {
+  width: 9rem;
+}
+.master-list__th[data-col="creator"] {
+  width: 7.5rem;
+}
+.master-list__th[data-col="assignee"] {
+  width: 8rem;
+}
+.master-list__th[data-col="status"] {
+  width: 9rem;
+}
+.master-list__th[data-col="deadline"] {
+  width: 7.5rem;
+}
+.master-list__th[data-col="updated"] {
+  width: 6.5rem;
+}
+.master-list__th[data-col="complete"] {
+  width: 2.5rem;
+}
+
+/* The title cell: HITL, the title (wrapping at word boundaries, never letter by
+   letter), the project's tags, and in the archive the badge and "Restaurar". */
+.master-list__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.master-list__title-text {
+  min-width: 0;
+  color: var(--color-text);
+  overflow-wrap: break-word;
+}
+
+/* "de" / "para" before the creator and the assignee: a card needs them, a
+   column with a header does not. */
+.master-list__lead {
+  display: none;
+}
+
+@container master-list (width >= 40rem) and (width < 60rem) {
+  .master-list__th:is(
+    [data-col="project"],
+    [data-col="creator"],
+    [data-col="assignee"],
+    [data-col="updated"]
+  ),
+  .master-list__cell:is(
+    [data-col="project"],
+    [data-col="creator"],
+    [data-col="assignee"],
+    [data-col="updated"]
+  ) {
+    display: none;
+  }
+}
+
+@container master-list (width >= 60rem) and (width < 75rem) {
+  .master-list__th:is([data-col="creator"], [data-col="updated"]),
+  .master-list__cell:is([data-col="creator"], [data-col="updated"]) {
+    display: none;
+  }
+
+  .master-list__th[data-col="deadline"] {
+    width: 10rem;
+  }
+}
+
+@container master-list (width >= 75rem) {
+  .master-list__th[data-col="deadline"] {
+    width: 11rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .master-list__row {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Under 40rem — the table becomes a card list.
+
+   A table at phone width is unusable whichever way it is sliced: sideways
+   scrolling hides the columns the default sort exists to surface (HITL,
+   priority, deadline) behind a gesture. So the same rows are re-laid out as
+   cards: the select box, the priority dot, the title and the complete circle
+   on the first line; status, project, assignee and creator on the second; the
+   deadline under them. Nothing is re-queried: it is the one <tr> React already
+   rendered, re-flowed. An empty cell (no deadline, no assignee) is left out.
+
+   `display: block/flex` on table elements strips their implicit ARIA roles, so
+   `MasterList.tsx` writes `role="table|rowgroup|row|columnheader|cell"`
+   explicitly. Keyboard behaviour (Arrow up/down between rows, Enter to open) is
+   `tr`-level and independent of layout.
+   --------------------------------------------------------------------------- */
+@container master-list (width < 40rem) {
+  .master-list__scroll {
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .master-list__table,
+  .master-list__table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  /* The header's only control (select all) is a desktop convenience; each card
+     has its own box. */
+  .master-list__head {
+    display: none;
+  }
+
+  .master-list__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background-color: var(--color-bg-elev);
+    padding: 0.625rem 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .master-list__row:focus-visible {
+    box-shadow: 0 0 0 1px var(--color-teal);
+  }
+
+  .master-list__cell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .master-list__cell:empty,
+  .master-list__cell:has(> .master-list__none),
+  .master-list__cell[data-col="updated"] {
+    display: none;
+  }
+
+  .master-list__lead {
+    display: inline;
+  }
+
+  /* Line 1. The square select box leads, the round complete circle
+     trails; shape says which is which. The title's basis is the line minus the
+     three small items (24 + 10 + 24 px and three 12 px gaps ≈ 5.9rem), so the
+     second line's items cannot squeeze in beside it. */
+  .master-list__cell[data-col="select"] {
+    order: 0;
+    flex: 0 0 auto;
+  }
+
+  .master-list__cell[data-col="urgency"] {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .master-list__cell[data-col="title"] {
+    order: 2;
+    flex: 1 1 calc(100% - 6.5rem);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .master-list__cell[data-col="complete"] {
+    order: 3;
+    flex: 0 0 auto;
+  }
+
+  /* Line 2: status first, then who and where. */
+  .master-list__cell[data-col="status"] {
+    order: 4;
+  }
+
+  .master-list__cell[data-col="project"] {
+    order: 5;
+    max-width: 10rem;
+  }
+
+  .master-list__cell[data-col="assignee"] {
+    order: 6;
+  }
+
+  .master-list__cell[data-col="creator"] {
+    order: 7;
+  }
+
+  /* Line 3: the deadline, its own line so the label stays readable. */
+  .master-list__cell[data-col="deadline"] {
+    order: 8;
+    flex: 1 0 100%;
+  }
+}

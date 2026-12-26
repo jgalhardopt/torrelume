@@ -1,0 +1,31 @@
+/* ---------------------------------------------------------------------------
+   The in-house markdown renderer, scoped to the
+   kit's type. `src/lib/markdown`
+   draws `##` headings in tracked capitals and table heads
+   in 10 px mono capitals. Inside a `.torrelume-md` container (or on a markdown
+   root that carries the class) those read the kit way: sentence case, normal
+   tracking, the sans face; table heads take the `label` style (12 px, medium,
+   muted) and inline code never drops under 12 px (0.85em of 14 px is 11.9).
+
+   The selectors are tied to the renderer's root (`data-testid="markdown"`), so
+   a wrapper as wide as a whole panel or page touches only markdown inside it.
+   --------------------------------------------------------------------------- */
+:is(.torrelume-md[data-testid="markdown"], .torrelume-md [data-testid="markdown"]) :is(h3, h4, h5) {
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:is(.torrelume-md[data-testid="markdown"], .torrelume-md [data-testid="markdown"]) th {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:is(.torrelume-md[data-testid="markdown"], .torrelume-md [data-testid="markdown"]) code {
+  font-size: max(0.85em, var(--text-xs));
+}

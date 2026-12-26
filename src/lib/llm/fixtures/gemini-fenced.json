@@ -1,0 +1,22 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "```json\n{\"verdict\":\"notify\",\"summary\":\"Nova tarefa urgente criada via webhook Hermes, sem bloqueio imediato.\",\"action\":\"Rever no próximo briefing.\"}\n```"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 388,
+    "candidatesTokenCount": 41,
+    "totalTokenCount": 429
+  },
+  "modelVersion": "gemini-3-flash-preview"
+}

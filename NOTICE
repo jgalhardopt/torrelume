@@ -1,0 +1,42 @@
+Torrelume
+Copyright 2026 João Galhardo and contributors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This repository contains work by others:
+
+- Space Grotesk (src/app/fonts/SpaceGrotesk-latin-var.woff2)
+  Copyright 2020 The Space Grotesk Project Authors
+  SIL Open Font License 1.1, see src/app/fonts/OFL-SpaceGrotesk.txt
+
+- JetBrains Mono (src/app/fonts/JetBrainsMono-latin-var.woff2)
+  Copyright 2020 The JetBrains Mono Project Authors
+  SIL Open Font License 1.1, see src/app/fonts/OFL-JetBrainsMono.txt
+
+- The "fit view" icon path in src/components/canvas/CanvasView.tsx comes from React Flow (@xyflow/react)
+  Copyright (c) 2019-2025 webkid GmbH
+  MIT License, https://github.com/xyflow/xyflow/blob/main/LICENSE
+
+- Files in docker/ that say so at the top are adapted from the Supabase self-hosting setup
+  (https://github.com/supabase/supabase, folder docker/)
+  Copyright Supabase, Inc. and contributors
+  Apache License 2.0; each file states what was changed
+
+Dependencies installed by npm keep their own licences. The container images also contain the compiled
+image library of the npm package sharp (Next.js uses it to resize pictures):
+
+- sharp and @img/sharp-linuxmusl-* (https://github.com/lovell/sharp)
+  Copyright 2013 Lovell Fuller and others
+  Apache License 2.0
+
+- libvips and the libraries built into it: @img/sharp-libvips-linuxmusl-*
+  (https://github.com/libvips/libvips, https://github.com/lovell/sharp-libvips)
+  GNU Lesser General Public License 3.0 or later: libvips, fribidi, glib, libexif, libheif, librsvg,
+  pango and proxy-libintl. The other libraries have BSD, MIT, zlib and similar licences, and cairo has
+  the Mozilla Public License.
+  It is an unmodified shared library (node_modules/@img/sharp-libvips-linuxmusl-*/lib/): you may replace
+  it with your own build. The version is in the package.json next to it; the source code and the build
+  scripts for that version are at the addresses above, under the tag of the same number.
+
+In the images, /app/licenses holds this file, the licence of the project, the full list of those libraries
+and the texts of the GNU licences (in this repository: licenses/).

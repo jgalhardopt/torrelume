@@ -1,0 +1,346 @@
+# The whole app on one machine: the app, the parts of Supabase it uses, and its scheduler.
+#
+#   npm run setup -- compose        writes .env with fresh secrets, starts this, prints a sign-in link
+#   docker compose up -d --build    the same start by hand; also after an upgrade or a change in .env
+#   docker compose logs -f app      docker compose ps      docker compose down
+#
+# One port is published, on 127.0.0.1 unless .env says otherwise. docs/self-hosting.md covers a domain
+# with a certificate, a proxy of your own, mail, backups and upgrades.
+#
+# Services `db`, `auth`, `rest`, `realtime`, `storage`: from Supabase's docker/ at self-hosted/v0.8.4
+# (Apache-2.0, docker/supabase/NOTICE). What is different here:
+#   - no Studio, postgres-meta, Edge Functions, image proxy, pooler or analytics;
+#   - Caddy (docker/Caddyfile) in the place of Envoy: one address for the app and Supabase, and the
+#     auth server's admin, sign-up, code and link routes are not published;
+#   - no fixed container names, so two stacks fit on one machine (docker compose -p);
+#   - Postgres has no way to the internet: its only network is internal;
+#   - sign-up closed, codes of 8 digits for 10 minutes, callers counted by the gateway's X-Client-IP.
+
+# Not the plain app name: a stack made from another compose file may already use that.
+name: torrelume-stack
+
+x-restart: &restart
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-node: &node
+  image: node:22.24.0-alpine
+  user: "1000:1000"
+  read_only: true
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - ./scripts:/scripts:ro,z
+
+services:
+  gateway:
+    <<: *restart
+    image: caddy:2.11.9-alpine
+    networks: [data, front]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-3000}:3000"
+    environment:
+      SITE_ADDRESS: ":3000"
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - ./supabase/templates:/srv/templates:ro,z
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  app:
+    <<: *restart
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?run npm run setup -- compose first}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?run npm run setup -- compose first}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?run npm run setup -- compose first}
+        NEXT_PUBLIC_FLAG_REALTIME: ${NEXT_PUBLIC_FLAG_REALTIME:-}
+        NEXT_PUBLIC_KANBAN_TASK_URL: ${NEXT_PUBLIC_KANBAN_TASK_URL:-}
+        NEXT_PUBLIC_LOGO_URL: ${NEXT_PUBLIC_LOGO_URL:-}
+        APP_LOCALE: ${APP_LOCALE:-}
+        BUILD_ID: ${BUILD_ID:-}
+    # data: Supabase through the gateway, and the triage calls that Postgres makes.
+    networks: [data, front]
+    env_file: .env
+    environment:
+      SUPABASE_INTERNAL_URL: http://gateway:8000
+      # The gateway is the one proxy in front of the app and writes one address (docker/Caddyfile).
+      TRUSTED_PROXY_HOPS: "1"
+      # What GOTRUE_MAILER_OTP_LENGTH says below: the sign-in limits depend on it.
+      LOGIN_CODE_LENGTH: "8"
+      LOGIN_MAIL_HOST: ${SMTP_HOST:-none}
+      # In .env for other services; nothing in the app reads them.
+      POSTGRES_PASSWORD: ""
+      JWT_SECRET: ""
+      SECRET_KEY_BASE: ""
+      REALTIME_DB_ENC_KEY: ""
+      SMTP_PASS: ""
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Calls the timed routes (docs/dev/cron-routes.md): reminders, scheduled mail, the archive.
+  cron:
+    <<: [*restart, *node]
+    command: ["node", "/scripts/cron.mjs"]
+    networks: [data]
+    environment:
+      APP_URL: http://app:3000
+      CRON_SECRET: ${CRON_SECRET:?run npm run setup -- compose first}
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # One-shot: the schema, then the hardening script. Runs again at every `up` and skips what is there.
+  migrate:
+    image: supabase/postgres:17.6.1.136
+    entrypoint: ["/bin/sh", "/migrate.sh"]
+    networks: [data]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HARDENING: ${DB_HARDENING:-on}
+    volumes:
+      - ./docker/migrate.sh:/migrate.sh:ro,z
+      - ./supabase:/supabase:ro,z
+    depends_on:
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+
+  # One-shot: the admin's account, the first rows, the webhook settings. `run --rm setup code` prints a
+  # sign-in link (npm run admin:code).
+  setup:
+    <<: *node
+    entrypoint: ["node", "/scripts/setup.mjs"]
+    command: ["provision"]
+    networks: [data]
+    environment:
+      SUPABASE_INTERNAL_URL: http://gateway:8000
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?run npm run setup -- compose first}
+      SUPABASE_WEBHOOK_SECRET: ${SUPABASE_WEBHOOK_SECRET:?run npm run setup -- compose first}
+      MONITOR_URL: http://app:3000/api/jarvis/monitor
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?run npm run setup -- compose first}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+      OWNER_NAME: ${OWNER_NAME:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_healthy
+      rest:
+        condition: service_healthy
+
+  auth:
+    <<: *restart
+    image: supabase/gotrue:v2.197.0
+    networks: [data, front] # front: the way out to the mail server
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      timeout: 5s
+      interval: 5s
+      retries: 6
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${NEXT_PUBLIC_SUPABASE_URL}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+      GOTRUE_URI_ALLOW_LIST: ${NEXT_PUBLIC_SITE_URL}/auth/callback
+      # Setup creates the one account through the admin API, which this does not close.
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_ISSUER: ${NEXT_PUBLIC_SUPABASE_URL}/auth/v1
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "10"
+      # Ten minutes is also what the app counts on (src/app/(auth)/login/login-guard.ts).
+      GOTRUE_MAILER_OTP_LENGTH: "8"
+      GOTRUE_MAILER_OTP_EXP: "600"
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your sign-in code
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://gateway:8000/templates/sign-in-code.html
+      # Without this name the auth server has no limits per caller at all. The gateway overwrites the
+      # header, so a client cannot choose it. The app is one caller for all sign-ins and is stricter
+      # itself, hence 60 checks in 5 minutes and not the usual 30.
+      GOTRUE_RATE_LIMIT_HEADER: X-Client-IP
+      GOTRUE_RATE_LIMIT_VERIFY: "60"
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "30"
+      # No host: no mail is sent, and the login page says how to get a code on the server.
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-465}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_FROM:-${ADMIN_EMAIL}}
+      GOTRUE_SMTP_SENDER_NAME: ${APP_NAME:-Torrelume}
+      GOTRUE_SMTP_MAX_FREQUENCY: 60s
+
+  rest:
+    <<: *restart
+    image: postgrest/postgrest:v14.18
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "postgrest", "--ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_ADMIN_SERVER_PORT: "3001"
+      PGRST_ADMIN_SERVER_HOST: localhost
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+      PGRST_APP_SETTINGS_JWT_EXP: "3600"
+    command: ["postgrest"]
+
+  realtime:
+    <<: *restart
+    image: supabase/realtime:v2.148.3
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'curl -sSfL --head -o /dev/null -H "Authorization: Bearer ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}" http://localhost:4000/api/tenants/realtime-dev/health'
+      timeout: 5s
+      interval: 30s
+      retries: 3
+      start_period: 10s
+    environment:
+      PORT: "4000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: supabase_admin
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: postgres
+      DB_AFTER_CONNECT_QUERY: SET search_path TO _realtime
+      DB_ENC_KEY: ${REALTIME_DB_ENC_KEY}
+      API_JWT_SECRET: ${JWT_SECRET}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      METRICS_JWT_SECRET: ${JWT_SECRET}
+      ERL_AFLAGS: -proto_dist inet_tcp
+      DNS_NODES: "''"
+      RLIMIT_NOFILE: "10000"
+      APP_NAME: realtime
+      SEED_SELF_HOST: "true"
+      RUN_JANITOR: "true"
+      DISABLE_HEALTHCHECK_LOGGING: "true"
+
+  storage:
+    <<: *restart
+    image: supabase/storage-api:v1.89.12
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+      rest:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://storage:5000/status"]
+      timeout: 5s
+      interval: 5s
+      retries: 6
+      start_period: 10s
+    environment:
+      ANON_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      POSTGREST_URL: http://rest:3000
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      STORAGE_PUBLIC_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      REQUEST_ALLOW_X_FORWARDED_PATH: "true"
+      FILE_SIZE_LIMIT: "52428800"
+      STORAGE_BACKEND: file
+      GLOBAL_S3_BUCKET: stub
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: stub
+      REGION: stub
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes:
+      - storage-data:/var/lib/storage
+
+  db:
+    <<: *restart
+    image: supabase/postgres:17.6.1.136
+    networks: [data]
+    volumes:
+      - ./docker/supabase/realtime.sql:/docker-entrypoint-initdb.d/migrations/99-realtime.sql:ro,z
+      - ./docker/supabase/webhooks.sql:/docker-entrypoint-initdb.d/init-scripts/98-webhooks.sql:ro,z
+      - ./docker/supabase/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro,z
+      - ./docker/supabase/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro,z
+      - db-data:/var/lib/postgresql/data
+      # The key that encrypts Vault: without this volume a database backup cannot be read in full.
+      - db-config:/etc/postgresql-custom
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: "5432"
+      POSTGRES_PORT: "5432"
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run npm run setup -- compose first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_EXP: "3600"
+    command:
+      [
+        "postgres",
+        "-c",
+        "config_file=/etc/postgresql/postgresql.conf",
+        "-c",
+        "log_min_messages=fatal",
+      ]
+
+networks:
+  # Everything that touches data. No way in or out: the gateway is the only bridge.
+  data:
+    internal: true
+  front:
+
+volumes:
+  db-data:
+  db-config:
+  storage-data:
+  caddy-data:
+  caddy-config:

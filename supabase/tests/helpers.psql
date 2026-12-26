@@ -1,0 +1,208 @@
+-- Test helpers for supabase/tests/*.test.sql. supabase/tests/local/run.sh loads them as supabase_admin
+-- into schema `tests`, never into `public`, so the schema under test stays exactly what the migrations
+-- made. Re-runnable.
+--
+-- The suite runs as the superuser so it can become any role. A pgTAP assertion must not itself run
+-- under a switched role (its bookkeeping tables belong to the session user), so every "as role X"
+-- step goes through one of the functions below: they switch, run one statement inside a
+-- subtransaction, switch back and hand the outcome to an assertion that runs as the superuser.
+--
+-- They switch with SET SESSION AUTHORIZATION, not SET ROLE, so session_user is the role too, as it
+-- is when that role logs in for real (record_usage binds its source to session_user).
+
+set client_min_messages = warning;
+create schema if not exists tests;
+create extension if not exists pgtap with schema tests;
+
+-- JWT claims as PostgREST sets them, so auth.uid() / is_admin() see this user.
+create or replace function tests.claims(p_user uuid)
+returns jsonb
+language sql
+immutable
+as $$
+  select jsonb_build_object('sub', p_user, 'role', 'authenticated');
+$$;
+
+-- Runs p_sql as p_role; returns '00000' on success, else the SQLSTATE. Effects of a failed statement
+-- are rolled back with its subtransaction; effects of a successful one stay in the test transaction.
+create or replace function tests.sqlstate_as(p_role text, p_sql text, p_claims jsonb default null)
+returns text
+language plpgsql
+as $$
+declare
+  v_state text := '00000';
+begin
+  begin
+    perform set_config('request.jwt.claims', coalesce(p_claims::text, ''), true);
+    execute format('set local session authorization %I', p_role);
+    execute p_sql;
+    execute 'reset session authorization';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  execute 'reset session authorization';
+  perform set_config('request.jwt.claims', '', true);
+  return v_state;
+end;
+$$;
+
+-- Same, but returns 'ok' or '<SQLSTATE> <message>' (to check which layer refused).
+create or replace function tests.error_as(p_role text, p_sql text, p_claims jsonb default null)
+returns text
+language plpgsql
+as $$
+declare
+  v_out text := 'ok';
+begin
+  begin
+    perform set_config('request.jwt.claims', coalesce(p_claims::text, ''), true);
+    execute format('set local session authorization %I', p_role);
+    execute p_sql;
+    execute 'reset session authorization';
+  exception when others then
+    v_out := sqlstate || ' ' || sqlerrm;
+  end;
+  execute 'reset session authorization';
+  perform set_config('request.jwt.claims', '', true);
+  return v_out;
+end;
+$$;
+
+-- Runs a single-value query as p_role and returns the value as text ('ERROR <state>: <msg>' if it
+-- failed, so a broken fixture shows up in the assertion that uses it).
+create or replace function tests.value_as(p_role text, p_sql text, p_claims jsonb default null)
+returns text
+language plpgsql
+as $$
+declare
+  v text;
+begin
+  begin
+    perform set_config('request.jwt.claims', coalesce(p_claims::text, ''), true);
+    execute format('set local session authorization %I', p_role);
+    execute p_sql into v;
+    execute 'reset session authorization';
+  exception when others then
+    v := 'ERROR ' || sqlstate || ': ' || sqlerrm;
+  end;
+  execute 'reset session authorization';
+  perform set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+
+-- An auth user (handle_new_user creates the viewer profile); p_admin promotes it.
+create or replace function tests.make_user(p_email text, p_admin boolean)
+returns uuid
+language plpgsql
+as $$
+declare
+  v uuid := gen_random_uuid();
+begin
+  insert into auth.users (id, instance_id, aud, role, email)
+  values (v, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_email);
+  if p_admin then
+    update public.profiles set role = 'admin' where id = v;
+  end if;
+  return v;
+end;
+$$;
+
+create or replace function tests.make_agent(p_slug text)
+returns uuid
+language sql
+as $$
+  insert into public.agents (slug, name, kind, hermes_profile)
+  values (p_slug, 'Test ' || p_slug, 'ai', p_slug)
+  returning id;
+$$;
+
+create or replace function tests.make_project(p_slug text)
+returns uuid
+language sql
+as $$
+  insert into public.projects (slug, name) values (p_slug, 'Test ' || p_slug) returning id;
+$$;
+
+-- A mandate written directly (superuser: the triggers run, RLS does not).
+create or replace function tests.make_mandate(
+  p_agent uuid,
+  p_projects uuid[],
+  p_caps public.mandate_capability[],
+  p_role public.mandate_role default 'builder'
+) returns uuid
+language sql
+as $$
+  insert into public.mandates (agent_id, role, project_ids, capabilities, allowed_models, eur_per_day)
+  values (p_agent, p_role, p_projects, p_caps, '{deepseek-flash}', 5)
+  returning id;
+$$;
+
+-- Mints a key through the real RPC, as the given admin. Returns the plaintext.
+create or replace function tests.mint(p_mandate uuid, p_admin uuid)
+returns text
+language plpgsql
+as $$
+declare
+  v text := tests.value_as('authenticated',
+                           format('select public.mint_mandate_key(%L)::text', p_mandate),
+                           tests.claims(p_admin));
+begin
+  if v like 'ERROR%' then
+    raise exception 'tests.mint failed: %', v;
+  end if;
+  return v::jsonb ->> 'key';
+end;
+$$;
+
+create or replace function tests.sha256(p text)
+returns text
+language sql
+immutable
+as $$
+  select encode(extensions.digest(p, 'sha256'), 'hex');
+$$;
+
+-- For destructive probes ("can X drop this?"): runs p_sql as p_role and always rolls it back, even
+-- when it succeeds, so a probe that unexpectedly works leaves nothing behind for later assertions.
+-- Returns '00000' (it worked, then was undone) or the SQLSTATE, plus the message when it failed.
+create or replace function tests.probe_as(p_role text, p_sql text, p_claims jsonb default null)
+returns text
+language plpgsql
+as $$
+declare
+  v_out text;
+begin
+  begin
+    perform set_config('request.jwt.claims', coalesce(p_claims::text, ''), true);
+    execute format('set local session authorization %I', p_role);
+    execute p_sql;
+    raise exception using errcode = 'P0099', message = 'tests.probe_as: undo';
+  exception
+    when sqlstate 'P0099' then v_out := '00000';
+    when others then v_out := sqlstate || ' ' || sqlerrm;
+  end;
+  execute 'reset session authorization';
+  perform set_config('request.jwt.claims', '', true);
+  return v_out;
+end;
+$$;
+
+-- mint_mandate_key refuses an api mandate naming a model the gateway does not price
+-- (gateway_priced_models, migration 070). The model ids of the fixtures are priced here, committed
+-- (re-runnable); 095-ui empties the table inside its own transaction to test the refusal. In an install
+-- the rows come only from the gateway's price sheet. No Claude model is ever minted on the api meter,
+-- priced or not (082), so none is priced here (096 prices one inside its own transaction to test the
+-- refusal), and the row an earlier version of this file committed is removed (that exact row only).
+do $$
+begin
+  if to_regclass('public.gateway_priced_models') is not null then
+    delete from public.gateway_priced_models
+     where model = 'claude-haiku-5-5' and provider = 'anthropic'
+       and eur_in_per_mtok = 0.089174 and eur_out_per_mtok = 0.445871;
+    insert into public.gateway_priced_models (model, provider, eur_in_per_mtok, eur_out_per_mtok)
+    values ('deepseek-flash', 'deepseek', 0.392367, 1.177100),
+           ('gemini/gemini-3.5-flash-lite', 'gemini', 0.089174, 0.356696)
+    on conflict (model) do nothing;
+  end if;
+end $$;

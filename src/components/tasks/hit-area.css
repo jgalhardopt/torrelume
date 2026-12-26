@@ -1,0 +1,25 @@
+/* ---------------------------------------------------------------------------
+   The hit area of a row's small boxes with a mouse.
+
+   The square select box (16 px) and the round complete circle (18 px) keep
+   their painted size and the row keeps its height; what grows is an
+   invisible ::after on the <label> around the box, centred on it, 32 px square
+   with a mouse. Under a finger the kit's `touch-hit` draws the 44 px one, so
+   this rule stays out of coarse pointers. A click on the ::after is a click on
+   the label, which toggles its box.
+   --------------------------------------------------------------------------- */
+@media not (pointer: coarse) {
+  .row-box-hit {
+    position: relative;
+  }
+
+  .row-box-hit::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2rem);
+    height: max(100%, 2rem);
+    transform: translate(-50%, -50%);
+  }
+}

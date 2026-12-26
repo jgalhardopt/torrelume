@@ -1,0 +1,22 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "Desculpa, não consigo avaliar esta tarefa com a informação fornecida."
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 300,
+    "candidatesTokenCount": 20,
+    "totalTokenCount": 320
+  },
+  "modelVersion": "gemini-3.5-flash"
+}

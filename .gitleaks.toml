@@ -1,0 +1,8 @@
+# The default rules, with one exception: test files hold made-up keys on purpose, and the generic
+# "looks random" rule cannot tell. Every rule for a real provider's key still covers them.
+[extend]
+useDefault = true
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+paths = ['''\.test\.(ts|tsx|sql)$''', '''(^|/)test_[a-z_]+\.py$''']

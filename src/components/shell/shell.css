@@ -1,0 +1,388 @@
+/* ---------------------------------------------------------------------------
+   Canvas ↔ master list toggle (docs/03-DESIGN-SYSTEM.md §5).
+
+   Both views live in the same box and only one is "active". The canvas is never
+   unmounted: React Flow's viewport (pan/zoom, restored from `localStorage`) and the
+   node selection would be lost on every toggle otherwise. Hiding it with
+   `visibility: hidden` + `inert` takes it out of the tab order, the a11y tree and
+   hit-testing while keeping its layout — which is also what lets it fade back in.
+
+   Crossfade budget: 180 ms, under the 200 ms the design system allows for a view
+   change, and off entirely under `prefers-reduced-motion`.
+   --------------------------------------------------------------------------- */
+.torrelume-workspace {
+  position: relative;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.torrelume-view {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+}
+
+/* Entering: an animation rather than a transition, so a view that mounts for the
+   first time (the list is only mounted once it is asked for) fades in too. */
+.torrelume-view[data-active="true"] {
+  animation: torrelume-view-in 180ms ease-out;
+}
+
+/* Leaving: `visibility` is delayed by the full duration so the fade is visible
+   before the view is pulled out of hit-testing. */
+.torrelume-view[data-active="false"] {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.99);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    visibility 0s linear 180ms;
+}
+
+@keyframes torrelume-view-in {
+  from {
+    opacity: 0;
+    transform: scale(1.01);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torrelume-view[data-active="true"] {
+    animation: none;
+  }
+
+  .torrelume-view[data-active="false"] {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The icon/word duality of the controls that can sit in a bar or in a menu
+   (`NewProjectButton`, `NewBoardButton`, `NewRegionButton`): a glyph alone in a
+   bar under 60rem, the word from 60rem, and always the word inside a shell menu
+   (`.tb-menu`, `NavMenu.tsx`). One button, one `data-testid`, two shapes.
+
+   The bar no longer holds them (they are rows of "Novo"), and the old
+   1180 px fit is gone with the "⋯" overflow: 60rem is one of the shell's two
+   breakpoints (ADR-0022 rule 9).
+
+   The accessible name never changes — every one of these controls carries its
+   own `aria-label`, and both spans are `aria-hidden`.
+   --------------------------------------------------------------------------- */
+.tb-label {
+  display: none;
+}
+
+.tb-glyph {
+  display: inline;
+}
+
+@media (min-width: 60rem) {
+  .tb-label {
+    display: inline;
+  }
+
+  .tb-glyph {
+    display: none;
+  }
+}
+
+.tb-menu .tb-label {
+  display: inline;
+}
+
+.tb-menu .tb-glyph {
+  display: none;
+}
+
+/* The menu stays mounted while closed (a dialog it opened must outlive it), so its
+   closed state has to be stated: `hidden` beats the `flex` utility on display. */
+.tb-menu[hidden] {
+  display: none;
+}
+
+/* Menu rows are full width and left-aligned, whatever the button's own styling. */
+.tb-menu > * {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+/* The shell menus ("Novo", "Mais") are portalled to `document.body` (the bar clips its own
+   overflow). `NavMenu` places each one against the control that opened it, inline (`top` /
+   `bottom`, `left` / `right`, `max-height`); this is the rest of the geometry. */
+.tb-menu {
+  position: fixed;
+  z-index: 60;
+  width: 14rem;
+  max-width: calc(100vw - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---------------------------------------------------------------------------
+   The phone tab bar (`TabBar.tsx`). The last child of the page column,
+   so the page ends above it; it pads itself by the home indicator and the side
+   insets of a phone held sideways. Hidden from 40rem (`sm:hidden`).
+   --------------------------------------------------------------------------- */
+.torrelume-tabbar {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Toasts and the update banner sit above the tab bar on a phone, not on top of it. */
+@media (max-width: 39.999rem) {
+  /* The page column ends above the tab bar, which already pads by the home
+     indicator: the page's own bottom pad drops the inset (it was ~34 px of nothing on an
+     iPhone). Unlayered, so it wins over the utility in `PageContainer`. */
+  :root:has(.torrelume-tabbar) .torrelume-page {
+    padding-bottom: 2rem;
+  }
+
+  :root:has(.torrelume-tabbar) .torrelume-toasts {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root:has(.torrelume-tabbar) .torrelume-update {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The help dialog (`HelpDialog.tsx`; its text comes from `src/lib/manual`).
+
+   Reading typography for a manual inside a glass panel: the body text is the muted ink at a
+   readable measure, UI strings the reader should look for on screen are set in the mono face,
+   keys are real `<kbd>`s with a keycap outline. Every colour is a docs/03 token.
+   --------------------------------------------------------------------------- */
+.torrelume-help__chip {
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  transition:
+    color 140ms ease-out,
+    border-color 140ms ease-out,
+    background-color 140ms ease-out;
+}
+
+@media (pointer: coarse) {
+  .torrelume-help__chip {
+    min-height: 2.75rem;
+  }
+}
+
+.torrelume-help__chip:hover {
+  color: var(--color-text);
+  border-color: var(--color-teal);
+}
+
+.torrelume-help__chip:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 1px;
+}
+
+.torrelume-help__chip--on {
+  color: var(--color-teal);
+  border-color: color-mix(in srgb, var(--color-teal) 60%, transparent);
+  background: color-mix(in srgb, var(--color-teal) 12%, transparent);
+}
+
+.torrelume-help__section {
+  outline: none;
+}
+
+.torrelume-help__section + .torrelume-help__section {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.torrelume-help__title {
+  margin-bottom: 0.5rem;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.torrelume-help__body p,
+.torrelume-help__body li {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.torrelume-help__body p + p,
+.torrelume-help__body p + ul,
+.torrelume-help__body ul + p {
+  margin-top: 0.5rem;
+}
+
+.torrelume-help__body ul {
+  margin-left: 0.25rem;
+  padding-left: 1.125rem;
+  list-style: disc;
+  border-left: 1px solid var(--color-border);
+}
+
+.torrelume-help__body li + li {
+  margin-top: 0.375rem;
+}
+
+.torrelume-help__body strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torrelume-help__chip {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Toast stack (docs/03 §5: Teal success, Terracotta error).
+   Bottom-centred above the safe area; `pointer-events` is off on the container so
+   the stack never blocks a tap, on only on the individual toast.
+   --------------------------------------------------------------------------- */
+.torrelume-toasts {
+  position: fixed;
+  right: 0;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+/* A dialog keeps its buttons at the bottom: while one is open the stack stands at the top. */
+body:has([role="dialog"][aria-modal="true"]) .torrelume-toasts {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+
+.torrelume-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(32rem, 100%);
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border-radius: var(--radius-control);
+  pointer-events: auto;
+  animation: torrelume-toast-in 160ms ease-out;
+}
+
+.torrelume-toast__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.torrelume-toast__close:hover {
+  background: color-mix(in oklab, currentColor 15%, transparent);
+}
+
+@keyframes torrelume-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torrelume-toast {
+    animation: none;
+  }
+}
+
+.torrelume-toast__action {
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   "Há uma versão nova do torrelume." — persistent banner, bottom-centred above the safe area
+   (phone and installed PWA). Sits above the toast stack (z 80) so it is never hidden.
+   --------------------------------------------------------------------------- */
+.torrelume-update {
+  position: fixed;
+  right: max(0.5rem, env(safe-area-inset-right, 0px));
+  bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  left: max(0.5rem, env(safe-area-inset-left, 0px));
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.torrelume-update__card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  max-width: min(32rem, 100%);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-control);
+  pointer-events: auto;
+  animation: torrelume-toast-in 160ms ease-out;
+}
+
+/* On the control room's pages (where the top bar is), the prompt's sentence
+   and buttons read in the kit's type: 12 px sans, sentence case, no tracking (ADR-0022 D1, D2).
+   `UpdatePrompt.tsx` keeps its 11 px mono capitals, and this override only applies where `.torrelume-topbar` is on the page. */
+:root:has(.torrelume-topbar) .torrelume-update__card > span,
+:root:has(.torrelume-topbar) .torrelume-update__action,
+:root:has(.torrelume-topbar) .torrelume-update__later {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.torrelume-update__action,
+.torrelume-update__later {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.torrelume-update__later {
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torrelume-update__card {
+    animation: none;
+  }
+}

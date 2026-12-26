@@ -1,0 +1,14 @@
+Files from Supabase, unchanged
+==============================
+
+realtime.sql, roles.sql, jwt.sql and webhooks.sql are copies of docker/volumes/db/ in
+https://github.com/supabase/supabase at the tag self-hosted/v0.8.4 (commit 189adda).
+The database image runs them once, when it creates its data folder.
+
+docker-compose.yml takes the settings of the services `db`, `auth`, `rest`, `realtime` and `storage`
+from docker/docker-compose.yml of the same tag, changed as its header says.
+
+Copyright Supabase, Inc. Licensed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0
+
+To move to a newer tag, take the four files and the image versions from the same tag together.

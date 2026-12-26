@@ -1,0 +1,21 @@
+{
+  "id": "c2f4a9d1-3b6e-4f2a-8d7c-0987654321ba",
+  "object": "chat.completion",
+  "created": 1799999999,
+  "model": "deepseek-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "```json\n{\"verdict\":\"notify\",\"summary\":\"Nova tarefa urgente criada via webhook Hermes, sem bloqueio imediato.\",\"action\":\"Rever no próximo briefing.\"}\n```"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 381,
+    "completion_tokens": 39,
+    "total_tokens": 420
+  }
+}

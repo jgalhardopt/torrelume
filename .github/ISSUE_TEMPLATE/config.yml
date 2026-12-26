@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/jgalhardopt/torrelume/discussions
+    about: Ask how something works, or talk about an idea before it is a request.
+  - name: Security problem
+    url: https://github.com/jgalhardopt/torrelume/security/advisories/new
+    about: Report it privately. Please do not open an issue.

@@ -1,0 +1,63 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/torrelume/hooks/session-start.sh\" --torrelume-pack=repo",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/torrelume/hooks/stop.sh\" --torrelume-pack=repo",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/torrelume/hooks/session-end.sh\" --torrelume-pack=repo",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "TaskCreated": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/torrelume/hooks/task-event.sh\" created --torrelume-pack=repo",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/torrelume/hooks/task-event.sh\" completed --torrelume-pack=repo",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "export TORRELUME_STATUSLINE_INNER=''; torrelume_sl=\"${CLAUDE_PROJECT_DIR:-$PWD}/.claude/torrelume/statusline.sh\"; [ -f \"$torrelume_sl\" ] && exec sh \"$torrelume_sl\" --torrelume-pack=repo; exec sh -c \"$TORRELUME_STATUSLINE_INNER\""
+  }
+}
