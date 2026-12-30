@@ -4,11 +4,12 @@ const getAdminUser = vi.fn();
 const createClient = vi.fn();
 const revalidatePath = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
 const {
+  acceptTaskText,
   bulkDeleteTasks,
   bulkRestoreTasks,
   bulkUpdateTasks,
@@ -142,7 +143,7 @@ describe("createTask", () => {
 
   it("derives assignee_type from the agent kind instead of trusting the client", async () => {
     const { calls } = mockSupabase({
-      agents: { data: { id: AGENT, kind: "ai" }, error: null },
+      agents: { data: [{ id: AGENT, kind: "ai" }], error: null },
       tasks: { data: { id: TASK }, error: null },
     });
 
@@ -334,8 +335,8 @@ describe("deleteTask", () => {
 
     await expect(deleteTask(TASK)).resolves.toEqual({ ok: true });
 
-    // The last statement on `tasks` is the subtree update over the collected descendants.
-    expect(calls.tasks?.in).toEqual(["id", [CHILD]]);
+    // One statement for the task and all below it, so the database takes all of them or none.
+    expect(calls.tasks?.in).toEqual(["id", [TASK, CHILD]]);
     expect(calls.tasks?.update).toMatchObject({ deleted_at: expect.any(String) });
     expect(calls.task_events?.insert).toMatchObject({
       task_id: TASK,
@@ -391,7 +392,7 @@ describe("restoreTask", () => {
     expect(calls.task_events?.select).toBe("payload");
     expect(calls.task_events?.order).toEqual(["created_at", { ascending: false }]);
     expect(calls.task_events?.limit).toBe(1);
-    expect(calls.tasks?.in).toEqual(["id", [CHILD]]);
+    expect(calls.tasks?.in).toEqual(["id", [TASK, CHILD]]);
     expect(calls.task_events?.insert).toMatchObject({ task_id: TASK, type: "restored" });
   });
 });
@@ -663,5 +664,129 @@ describe("bulkDeleteTasks / bulkRestoreTasks", () => {
 
     await expect(bulkRestoreTasks([TASK])).resolves.toEqual({ ok: true });
     expect(calls.tasks?.update).toEqual({ deleted_at: null });
+  });
+});
+
+/** Each statement on `tasks` answers in turn, so a read and the write after it can differ. */
+function mockInTurn(
+  answers: { data: unknown; error: { message: string; code?: string } | null }[],
+) {
+  const mock = mockSupabase({});
+  const updates: unknown[] = [];
+  mock.from.mockImplementation(() => {
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "in", "is", "not", "eq", "order", "limit"]) {
+      builder[method] = () => builder;
+    }
+    builder.update = (values: unknown) => (updates.push(values), builder);
+    builder.insert = () => builder;
+    const next = () => Promise.resolve(answers.shift() ?? { data: null, error: null });
+    builder.maybeSingle = next;
+    builder.then = (resolve: (value: unknown) => unknown) => next().then(resolve);
+    return builder;
+  });
+  return updates;
+}
+
+describe("a branch that the database refuses, or that is not there", () => {
+  const held = { data: null, error: { code: "42501", message: "agent_holds_task: working" } };
+  const none = { data: [], error: null };
+  const found = { data: [{ id: TASK }], error: null };
+
+  beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
+
+  it.each([
+    ["deleteTask", () => deleteTask(TASK), [none, held]],
+    ["bulkDeleteTasks", () => bulkDeleteTasks([TASK]), [none, held]],
+    ["bulkRestoreTasks", () => bulkRestoreTasks([TASK]), [held]],
+    ["restoreTask", () => restoreTask(TASK), [none, { data: { id: TASK }, error: null }, held]],
+  ])("%s says that nothing was changed", async (_name, act, answers) => {
+    const updates = mockInTurn([...answers]);
+    expect(await act()).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("Nada foi alterado") },
+    });
+    expect(updates).toHaveLength(1);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing when the subtasks cannot be read, or are too many for one statement", async () => {
+    let updates = mockInTurn([{ data: null, error: { message: "timeout" } }]);
+    expect((await deleteTask(TASK)).ok).toBe(false);
+    expect(updates).toEqual([]);
+
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      id: `child-${i}`,
+      parent_task_id: TASK,
+    }));
+    getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+    updates = mockInTurn([{ data: many, error: null }]);
+    expect(await bulkDeleteTasks([TASK])).toMatchObject({ error: { code: "validation_failed" } });
+    expect(updates).toEqual([]);
+
+    // The owner is refused nothing, so a large branch may take more than one statement.
+    getAdminUser.mockResolvedValue(ADMIN);
+    updates = mockInTurn([{ data: many, error: null }, none, found, found]);
+    expect(await deleteTask(TASK)).toEqual({ ok: true });
+    expect(updates).toHaveLength(2);
+  });
+
+  it("brings back as many as a delete of the owner took, in more than one statement", async () => {
+    const ids = Array.from(
+      { length: 250 },
+      (_, i) => `99999999-9999-4999-8999-${String(i).padStart(12, "0")}`,
+    );
+    const updates = mockInTurn([found, found]);
+    expect(await bulkRestoreTasks(ids)).toEqual({ ok: true });
+    expect(updates).toHaveLength(2);
+    getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+    expect((await bulkRestoreTasks(ids)).ok).toBe(false);
+  });
+
+  it("is not a success for another person when no row was changed", async () => {
+    for (const act of [
+      () => bulkUpdateTasks([TASK], { status: "done" }),
+      () => bulkRestoreTasks([TASK]),
+      () => bulkDeleteTasks([TASK]),
+    ]) {
+      mockInTurn([none, none]);
+      expect((await act()).ok).toBe(true); // the owner clicks "Undo" twice
+      getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+      mockInTurn([none, none]);
+      expect(await act()).toMatchObject({ ok: false, error: { code: "not_found" } });
+      getAdminUser.mockResolvedValue(ADMIN);
+    }
+  });
+});
+
+describe("acceptTaskText", () => {
+  const SEEN = "2026-12-27T10:00:00.123456+00:00";
+
+  it("takes the mark off the text the owner has on the screen, and nothing else", async () => {
+    const { calls, from } = mockSupabase({ tasks: { data: [{ id: TASK }], error: null } });
+    const equal: unknown[] = [];
+    const build = from.getMockImplementation()!;
+    from.mockImplementation((table: string) => {
+      const builder = build(table);
+      const eq = builder.eq as (column: string, value: unknown) => unknown;
+      builder.eq = (column: string, value: unknown) => (
+        equal.push([column, value]),
+        eq(column, value)
+      );
+      return builder;
+    });
+    expect(await acceptTaskText(TASK, SEEN)).toEqual({ ok: true });
+    expect(calls.tasks?.update).toEqual({ edited_by: null });
+    expect(equal).toEqual([
+      ["id", TASK],
+      ["updated_at", SEEN],
+    ]);
+  });
+
+  it("refuses when the task changed since, and anybody but the owner", async () => {
+    mockSupabase({ tasks: { data: [], error: null } });
+    expect(await acceptTaskText(TASK, SEEN)).toMatchObject({ error: { code: "not_found" } });
+    getAdminUser.mockResolvedValue(null);
+    expect(await acceptTaskText(TASK, SEEN)).toMatchObject({ error: { code: "unauthorized" } });
   });
 });

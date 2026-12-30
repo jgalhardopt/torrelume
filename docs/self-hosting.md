@@ -108,7 +108,7 @@ A cloud project cannot run the [hardening script](#database-hardening).
 
 ## Sign-in
 
-One address can sign in: `ADMIN_EMAIL`. There is no password. You get a code by email, or a link on the server with `npm run admin:code`. A session asks for a new code after 7 days.
+Your address can sign in (`ADMIN_EMAIL`), and so can the people you let in under **Settings → People**. There is no password. You get a code by email, or a link on the server with `npm run admin:code`, which is for your address only. A session asks for a new code after 7 days.
 
 Codes have 8 digits, work once and live for 10 minutes. On a cloud project set the same under *Authentication → Emails* (or let setup do it): the app counts on the 10 minutes.
 
@@ -119,6 +119,8 @@ What the app does against guessing:
 - 20 attempts in 15 minutes for everybody else together, which is what "I already have a code" uses.
 - A growing pause between codes, up to 8 minutes.
 - The same answer, cookies and time whether or not an address is the admin's. While mail does not work, the admin sees an error and others do not.
+- Each address has its own codes and pauses. All the people you let in share 18 codes an hour, so somebody who knows their addresses and keeps asking can make them wait for a code; yours are not counted in that.
+- Nobody is let in while codes have fewer than 8 digits: every address is one more to guess at.
 
 What remains:
 

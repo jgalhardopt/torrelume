@@ -350,7 +350,12 @@ export function boardsByProject(
   return result;
 }
 
-export function matchesFilters(row: MasterRow, filters: MasterListFilters): boolean {
+export function matchesFilters(
+  row: MasterRow,
+  filters: MasterListFilters,
+  /** See `matchesCreatorFilter`. */
+  me: string | null = null,
+): boolean {
   const { task } = row;
 
   if (filters.projectId !== null) {
@@ -371,7 +376,7 @@ export function matchesFilters(row: MasterRow, filters: MasterListFilters): bool
 
   if (filters.hitlOnly && !task.is_ai_blocker) return false;
 
-  if (!matchesCreatorFilter(task, filters.creator)) return false;
+  if (!matchesCreatorFilter(task, filters.creator, me)) return false;
 
   if (filters.tagSlug !== null && !row.tags.some((tag) => tag.slug === filters.tagSlug)) {
     return false;

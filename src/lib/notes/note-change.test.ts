@@ -10,6 +10,8 @@ const note = (id: string, overrides: Partial<Note> = {}): Note => ({
   author_kind: "admin",
   author_label: "admin",
   author_token_hash: null,
+  author_profile_id: null,
+  is_money: false,
   body_md: id,
   category: "note",
   created_at: "2026-11-14T10:00:00.000Z",

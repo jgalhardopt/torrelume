@@ -24,6 +24,21 @@ export function dbErrorMessage(error: DbErrorLike | null | undefined): string {
   if (code === "23502" || code === "23514" || code === "22P02" || code === "22001") {
     return tr("The server rejected the data. Check the fields and try again.");
   }
+  // The rules for other people say which one it was (migration 161).
+  if (code === "42501") {
+    const message = error?.message ?? "";
+    if (message.startsWith("agent_holds_task")) {
+      return tr(
+        "An agent is working on this task or waiting for an answer. Wait until it is done.",
+      );
+    }
+    if (message.startsWith("assignee_not_allowed")) {
+      return tr("You cannot give the task to this person or agent.");
+    }
+    if (message.startsWith("not_yours_to_set") || message.startsWith("parent_not_allowed")) {
+      return tr("Your access does not allow this change.");
+    }
+  }
   if (code === "42501" || code.startsWith("PGRST3")) {
     return tr("You do not have permission for this. Sign in again.");
   }

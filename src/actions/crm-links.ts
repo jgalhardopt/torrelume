@@ -39,7 +39,7 @@ import { mailActionError } from "@/lib/mail/action-error";
 import { fetchEnvelope } from "@/lib/mail/envelope";
 import { locateMessage } from "@/lib/mail/imap";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 
 import type { ContactHit } from "./crm";
 import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
@@ -124,7 +124,7 @@ export type LocateLinkedResult =
 
 /** Every project that is not archived, by name: the picker's full list. */
 export async function listPickerProjects(): Promise<PickerProjectsResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
@@ -141,7 +141,7 @@ export async function listPickerProjects(): Promise<PickerProjectsResult> {
 
 /** An event's participants (by name) and the meetings logged against it (newest first). */
 export async function listEventLinks(eventId: string): Promise<EventLinksResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(eventId);
   if (!parsed.success) return fail("validation_failed", tr("Invalid event."));
 

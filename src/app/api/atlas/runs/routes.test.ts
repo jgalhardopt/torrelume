@@ -99,10 +99,14 @@ describe("POST /api/atlas/runs/{run_id}/approval", () => {
     getSessionUser.mockResolvedValueOnce(null);
     expect((await approve("run_1", { choice: "once" })).status).toBe(401);
     expect((await approve("run_1", { choice: "once" }, { otpAt: null })).status).toBe(401);
-    expect(
-      (await approve("run_1", { choice: "once" }, { headers: { "sec-fetch-site": "cross-site" } }))
-        .status,
-    ).toBe(403);
+    // A sibling address counts too: the file store has one, and the cookies travel with it.
+    for (const site of ["cross-site", "same-site"]) {
+      expect(
+        (await approve("run_1", { choice: "once" }, { headers: { "sec-fetch-site": site } }))
+          .status,
+        site,
+      ).toBe(403);
+    }
   });
 
   it("maps upstream 401 to 502 and an unknown run to 404", async () => {

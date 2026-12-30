@@ -108,6 +108,21 @@ describe("the sign-in settings agree", () => {
     expect(proxies.length).toBeGreaterThan(4);
     for (const block of proxies) expect(block).toContain("import client");
   });
+
+  it("no gateway serves the planner's estimate, which counts rows a person may not read", () => {
+    const rule = /header_up Prefer (\S+) count=exact/.exec(read("docker/Caddyfile"))?.[1] ?? "";
+    const find = new RegExp(rule.replace("(?i)", ""), "gi");
+    for (const prefer of [
+      "count=planned",
+      "return=minimal, Count=Estimated",
+      'count = "planned"',
+    ]) {
+      expect(prefer.replace(find, "count=exact"), prefer).not.toMatch(/planned|estimated/i);
+    }
+    expect("return=representation, count=exact".replace(find, "x")).toBe(
+      "return=representation, count=exact",
+    );
+  });
 });
 
 describe("the Docker stack", () => {

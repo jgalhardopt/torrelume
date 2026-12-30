@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 
 import { listPickerProjects } from "@/actions/crm-links";
 import { useEscapeOverlay } from "@/components/overlay-stack";
+import { useIsOwner } from "@/components/people/viewer-context";
 import { Portal } from "@/components/portal";
 import { Kbd } from "@/components/ui";
 import type { GraphSnapshot } from "@/lib/data/types";
@@ -96,10 +97,11 @@ function PaletteDialog({
   useEscapeOverlay(onClose);
 
   const { voice } = useAtlasSetup();
+  const owner = useIsOwner();
   const projects = useListedProjects(snapshot === null);
   const items = useMemo(
-    () => buildPaletteItems(snapshot, { calls: voice, projects }),
-    [snapshot, voice, projects],
+    () => buildPaletteItems(snapshot, { calls: voice, projects, owner }),
+    [snapshot, voice, projects, owner],
   );
   const results = useMemo(() => paletteResults(items, query), [items, query]);
 

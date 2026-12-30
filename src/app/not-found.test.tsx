@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import AdminNotFound from "./(admin)/not-found";
+import AdminNotFound from "./(app)/not-found";
 import NotFound from "./not-found";
 
 describe("the 404 pages", () => {

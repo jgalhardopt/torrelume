@@ -7,6 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieOptions } from "../supabase/cookies";
 import { isOtpSessionFresh, OTP_COOKIE_NAME, START_PATH } from "../supabase/routing";
 import { SANDBOX_IDLE_MS, VISITOR_COOKIE } from "./constants";
+import { isDemoPerson, SEE_AS_COOKIE } from "./see-as";
 import { DEMO_SESSION_COOKIE, demoSessionCookie } from "./session";
 import { mintVisitor, parseVisitor } from "./visitor";
 
@@ -49,10 +50,14 @@ export function demoProxy(request: NextRequest, now: number = Date.now()): NextR
   let response = NextResponse.next({ request });
   if (leaving || SKIPPED.test(pathname)) {
     const target = request.nextUrl.clone();
-    target.pathname = leaving ? "/" : START_PATH;
+    // The start page is the owner's: a colleague sent there would be turned away again, for ever.
+    const colleague = isDemoPerson(request.cookies.get(SEE_AS_COOKIE)?.value);
+    target.pathname = leaving || colleague ? "/" : START_PATH;
     target.search = "";
     response = NextResponse.redirect(target);
   }
   for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
+  // A new visit begins as the owner.
+  if (leaving) response.cookies.delete(SEE_AS_COOKIE);
   return response;
 }

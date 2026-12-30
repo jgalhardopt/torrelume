@@ -180,6 +180,8 @@ export interface TaskRef {
   readonly description?: string | null;
   readonly origin?: Enums<"task_origin">;
   readonly source?: string | null;
+  /** Another person wrote it, changed its text or assigned it (ADR-0032 D7). */
+  readonly colleague?: boolean;
 }
 export interface EventRef {
   readonly id: string;

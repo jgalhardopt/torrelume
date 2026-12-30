@@ -12,6 +12,8 @@
  */
 import { timeZone } from "@/i18n/config";
 import { tr } from "@/i18n/crm";
+import { useViewer } from "@/components/people/viewer-context";
+import { accessTo } from "@/lib/people/viewer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -57,6 +59,12 @@ export interface ContactDetailViewProps {
 
 export function ContactDetailView({ contact, organizations, now }: ContactDetailViewProps) {
   const id = useId();
+  const viewer = useViewer();
+  const owner = viewer.role === "owner";
+  const writable = contact.projects.filter(
+    (project) => accessTo(viewer, project.id).clients === "write",
+  );
+  const mayWrite = owner || writable.length > 0;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -233,7 +241,7 @@ export function ContactDetailView({ contact, organizations, now }: ContactDetail
                 {tr("Conversations ({count})", { count: contact.conversations.length })}
               </SectionLabel>
               <div className="flex flex-wrap justify-end gap-2">
-                {logging ? null : (
+                {logging || !owner ? null : (
                   <button
                     type="button"
                     className={pasting ? BUTTON_QUIET : BUTTON}
@@ -246,7 +254,7 @@ export function ContactDetailView({ contact, organizations, now }: ContactDetail
                     {pasting ? tr("Cancel") : tr("Paste transcript")}
                   </button>
                 )}
-                {pasting ? null : (
+                {pasting || !mayWrite ? null : (
                   <button
                     type="button"
                     className={logging ? BUTTON_QUIET : BUTTON_PRIMARY}
@@ -281,7 +289,7 @@ export function ContactDetailView({ contact, organizations, now }: ContactDetail
             {logging ? (
               <LogInteractionForm
                 projectId={callProject}
-                projects={contact.projects.map(({ id: projectId, name }) => ({
+                projects={(owner ? contact.projects : writable).map(({ id: projectId, name }) => ({
                   id: projectId,
                   name,
                 }))}
@@ -299,7 +307,11 @@ export function ContactDetailView({ contact, organizations, now }: ContactDetail
             {contact.conversations.length === 0 && !logging && !pasting ? (
               <EmptyState
                 title={tr("No conversations yet.")}
-                description={tr("Log a call, meeting, message or visit with this person.")}
+                description={
+                  mayWrite
+                    ? tr("Log a call, meeting, message or visit with this person.")
+                    : undefined
+                }
               />
             ) : (
               <ol className="divide-border divide-y">
@@ -373,7 +385,7 @@ export function ContactDetailView({ contact, organizations, now }: ContactDetail
           <section aria-labelledby={`${id}-details`} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <SectionLabel id={`${id}-details`}>{tr("Details")}</SectionLabel>
-              {editingDetails ? null : (
+              {editingDetails || !mayWrite ? null : (
                 <button
                   type="button"
                   className={cx(BUTTON_QUIET, "control-sm")}
@@ -442,24 +454,28 @@ export function ContactDetailView({ contact, organizations, now }: ContactDetail
             )}
           </section>
 
-          <section aria-label={tr("Archive or delete")} className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={BUTTON}
-              disabled={busy}
-              onClick={() => void run(() => setContactArchived(contact.id, !archived))}
-            >
-              {archived ? tr("Reactivate") : tr("Archive")}
-            </button>
-            <button type="button" className={BUTTON} disabled={busy} onClick={remove}>
-              {tr("Delete person")}
-            </button>
-          </section>
-          <p className="text-text-muted text-xs">
-            {tr(
-              "Archiving removes the person from the list and pickers without deleting anything. Deleting removes the person, their emails and project links; project conversations stay, those with no project no longer show.",
-            )}
-          </p>
+          {owner ? (
+            <>
+              <section aria-label={tr("Archive or delete")} className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={busy}
+                  onClick={() => void run(() => setContactArchived(contact.id, !archived))}
+                >
+                  {archived ? tr("Reactivate") : tr("Archive")}
+                </button>
+                <button type="button" className={BUTTON} disabled={busy} onClick={remove}>
+                  {tr("Delete person")}
+                </button>
+              </section>
+              <p className="text-text-muted text-xs">
+                {tr(
+                  "Archiving removes the person from the list and pickers without deleting anything. Deleting removes the person, their emails and project links; project conversations stay, those with no project no longer show.",
+                )}
+              </p>
+            </>
+          ) : null}
         </aside>
       </div>
     </div>

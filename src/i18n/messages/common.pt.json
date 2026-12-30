@@ -144,5 +144,12 @@
   "Waiting for you": "À espera de ti",
   "With it, an agent or a script reads and updates your tasks through the API.": "Com ela, um agente ou um script lê e atualiza as tuas tarefas pela API.",
   "Work": "Trabalho",
-  "Write it in Triage and file it later, or add it inside a project.": "Escreve-a na Triagem e arquiva-a depois, ou cria-a dentro de um projeto."
+  "Write it in Triage and file it later, or add it inside a project.": "Escreve-a na Triagem e arquiva-a depois, ou cria-a dentro de um projeto.",
+  "Demo": "Demonstração",
+  "See as": "Ver como",
+  "leads one project": "lidera um projeto",
+  "works on two projects": "trabalha em dois projetos",
+  "keeps the accounts, sees Money": "trata das contas, vê o Dinheiro",
+  "reads one project": "só lê um projeto",
+  "runs the studio, sees everything": "gere o estúdio, vê tudo"
 }

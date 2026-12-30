@@ -16,6 +16,7 @@ npm run demo -- --start       # serves the last build
 - **Nothing leaves.** The demo has no keys, and it blocks outgoing connections. Mail, model calls, calls by voice and invitations are answered by stand-ins or refused with a message. The addresses for machines and guests (agent API, MCP, webhooks, scheduled jobs, share links) answer 404.
 - **The Sentinel page is sample data too.** Its services report as healthy so that you see a page in use. The watcher they show is not part of the stack yet: see the [roadmap](../ROADMAP.md).
 - **Dates move with the clock**, so something is always due today.
+- **"See as"** in the line at the top shows the app as one of four invented colleagues gets it: a project lead, somebody with two projects, the one who keeps the accounts and sees Money, and a reader. Nobody signs in. The store applies the same rules as the database, written a second time (`src/lib/demo/store/rules.ts`) and tested against the same list of who reads and writes what (`supabase/tests/160-access-matrix.test.sql`). As the owner you can change what each of them was given under **Settings → People**; letting a new person in is refused, because there is nobody to send a code to.
 
 ## Host it
 

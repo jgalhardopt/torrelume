@@ -4,7 +4,7 @@ const getAdminUser = vi.fn();
 const createClient = vi.fn();
 const revalidatePath = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
@@ -164,6 +164,14 @@ describe("updateProjectLink", () => {
     });
   });
 
+  it("leaves the stale meta to the database for another person, who may not write it", async () => {
+    getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+    const { results, calls } = mockDb();
+    results.push({ data: [{ id: LINK }], error: null });
+    await updateProjectLink(LINK, { url: "https://github.com/a/b" });
+    expect(calls.update[0]).toEqual({ url: "https://github.com/a/b", kind: "github" });
+  });
+
   it("rejects a non-https URL, an empty patch, a missing row and an anonymous caller", async () => {
     const { results } = mockDb();
     expect((await updateProjectLink(LINK, { url: "http://x.pt" })).ok).toBe(false);
@@ -200,8 +208,18 @@ describe("deleteProjectLink", () => {
 });
 
 describe("reorderProjectLinks", () => {
+  it("is not a success for another person when no link moved", async () => {
+    getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+    mockDb();
+    expect(await reorderProjectLinks(PROJECT, [OTHER, LINK])).toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
+    });
+  });
+
   it("writes one scoped update per id, in order", async () => {
-    const { calls } = mockDb();
+    const { calls, results } = mockDb();
+    results.push({ data: [{ id: OTHER }], error: null }, { data: [{ id: LINK }], error: null });
 
     expect(await reorderProjectLinks(PROJECT, [OTHER, LINK])).toEqual({ ok: true });
     expect(calls.update).toEqual([{ sort_order: 0 }, { sort_order: 1 }]);

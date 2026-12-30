@@ -111,6 +111,17 @@ export const MORE_ITEMS: readonly GroupedNavItem[] = [
   { key: "manual", href: "/manual", label: "Manual", group: "system" },
 ];
 
+/** What another person's navigation holds (ADR-0032): the rest of the list is the owner's. */
+const MEMBER_ITEMS: readonly NavKey[] = ["calendario", "contactos", "search"];
+
+const MEMBER_MORE: readonly GroupedNavItem[] = MORE_ITEMS.filter((item) =>
+  MEMBER_ITEMS.includes(item.key),
+);
+
+/** The "Mais" entries of whoever is looking. */
+export const moreItems = (owner: boolean): readonly GroupedNavItem[] =>
+  owner ? MORE_ITEMS : MEMBER_MORE;
+
 /**
  * The Comunicação icons the phone's top bar carries (the phone has no `MainNav`):
  * Atlas, Correio and Agenda. Contactos stays behind "Mais".

@@ -28,6 +28,7 @@ import { homeUrl, replaceUrl } from "@/lib/url/replace-url";
 import type { LiveStatus } from "@/hooks/useLiveGraph";
 import type { AtlasSetup } from "@/lib/atlas/setup";
 import { isShortcutBlocked } from "@/components/overlay-stack";
+import { useIsOwner } from "@/components/people/viewer-context";
 import { BUTTON_PRIMARY, BUTTON_QUIET, cx } from "@/components/ui";
 import { Wordmark } from "@/components/shell/Wordmark";
 import { MainNav, itemClass } from "./MainNav";
@@ -41,6 +42,7 @@ import {
   PHONE_COMMS,
   SALA,
   TRIAGEM_LABEL,
+  moreItems,
   type GroupedNavItem,
 } from "./nav-items";
 import { NewMenu } from "./NewMenu";
@@ -96,8 +98,10 @@ const QUICK = cx(
 );
 
 /** The phone's comms, without an Atlas that is not set up (it stays, marked, in "More"). */
-const phoneComms = (setup: AtlasSetup): readonly GroupedNavItem[] =>
-  hasAtlas(setup) ? PHONE_COMMS : PHONE_COMMS.filter((item) => item.key !== "atlas");
+const phoneComms = (setup: AtlasSetup, owner = true): readonly GroupedNavItem[] =>
+  PHONE_COMMS.filter(
+    (item) => (item.key !== "atlas" || hasAtlas(setup)) && moreItems(owner).includes(item),
+  );
 
 /**
  * The phone's Comunicação icons (from 40rem `MainNav` draws them) and "Ligar ao Atlas"
@@ -106,9 +110,10 @@ const phoneComms = (setup: AtlasSetup): readonly GroupedNavItem[] =>
  */
 function QuickComms({ nav }: { readonly nav: ShellNavValue }) {
   const setup = useAtlasSetup();
+  const owner = useIsOwner();
   return (
     <>
-      {phoneComms(setup).map((item) => {
+      {phoneComms(setup, owner).map((item) => {
         const current = nav.current === item.key;
         return (
           <Link
@@ -131,7 +136,7 @@ function QuickComms({ nav }: { readonly nav: ShellNavValue }) {
           </Link>
         );
       })}
-      {setup.voice ? (
+      {setup.voice && owner ? (
         <Link
           href={LIGAR.href}
           prefetch={false}
@@ -232,6 +237,7 @@ function Bar({
 }: TopBarProps & { readonly nav: ShellNavValue }) {
   const searchParams = useSearchParams();
   const { home, view, setView } = nav;
+  const owner = useIsOwner();
 
   const clearFocus = useCallback((): void => {
     const params = new URLSearchParams(searchParams.toString());
@@ -319,7 +325,8 @@ function Bar({
 
         <QuickComms nav={nav} />
         <SearchButton />
-        <NewMenu nav={nav} />
+        {/* A task without a project, a new project and the canvas tools are the owner's. */}
+        {owner ? <NewMenu nav={nav} /> : null}
       </div>
     </header>
   );

@@ -362,9 +362,11 @@ export function toFlowNodes(
      * over `position_x`: a resize must not snap back while the write is in flight.
      */
     readonly pendingSizes?: PendingSizes;
+    /** Projects whose tasks the reader may not see: the cloud says no figure, instead of zero. */
+    readonly workClosed?: (projectId: string) => boolean;
   } = {},
 ): CloudNodeType[] {
-  const { dimmedIds, coverUrls, pendingSizes } = options;
+  const { dimmedIds, coverUrls, pendingSizes, workClosed } = options;
 
   return projects.map((project) => {
     const override = pending.get(project.id);
@@ -383,16 +385,18 @@ export function toFlowNodes(
       type: "cloud",
       domAttributes: SPOKEN.cloud,
       // React Flow renders the wrapper as `role="group"`; without a name it is silent.
-      ariaLabel: tr(
-        projectStats.pending_count === 1
-          ? "{name}: 1 pending task, {hitl_count} waiting for a reply"
-          : "{name}: {pending_count} pending tasks, {hitl_count} waiting for a reply",
-        {
-          name: project.name,
-          pending_count: projectStats.pending_count,
-          hitl_count: projectStats.hitl_count,
-        },
-      ),
+      ariaLabel: workClosed?.(project.id)
+        ? tr("{name}: you do not have access to its tasks", { name: project.name })
+        : tr(
+            projectStats.pending_count === 1
+              ? "{name}: 1 pending task, {hitl_count} waiting for a reply"
+              : "{name}: {pending_count} pending tasks, {hitl_count} waiting for a reply",
+            {
+              name: project.name,
+              pending_count: projectStats.pending_count,
+              hitl_count: projectStats.hitl_count,
+            },
+          ),
       position: override ?? { x: project.position_x, y: project.position_y },
       width: declared,
       height: declared,

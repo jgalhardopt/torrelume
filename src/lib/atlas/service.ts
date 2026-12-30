@@ -84,6 +84,20 @@ export const ALERTS_PER_HOUR = { limit: 10, windowMs: 60 * 60_000 } as const;
 /** Quiet hours are for production incidents only: two a night is an incident, ten is a loop. */
 export const ALERTS_PER_QUIET_PERIOD = { limit: 2, windowMs: 12 * 60 * 60_000 } as const;
 const DAY_MS = 24 * 60 * 60_000;
+/**
+ * How much of the two limits above is for tasks that no agent waits on. The rest is kept for an agent's
+ * question, however many tasks somebody marks urgent: the webhook does not say who did.
+ */
+const SHARE_WITHOUT_QUESTION = 0.75;
+const shareOf = (limit: number): number => Math.ceil(limit * SHARE_WITHOUT_QUESTION);
+
+/**
+ * What tasks with a colleague's words may use of the limits above, taken first: one person who marks
+ * hundreds of tasks urgent must not leave an agent's question without a model or an alert.
+ */
+export const TRIAGE_PER_COLLEAGUE = { limit: 20, windowMs: DAY_MS } as const;
+export const COLLEAGUE_ALERTS_PER_HOUR = { limit: 5, windowMs: 60 * 60_000 } as const;
+export const COLLEAGUE_ALERTS_PER_QUIET_PERIOD = { limit: 1, windowMs: 12 * 60 * 60_000 } as const;
 
 export interface MonitorDeps {
   repo: AtlasRepository;
@@ -313,10 +327,18 @@ async function triageAndDispatch(
     quiet_hours: quietHours,
   };
 
-  const mayAsk = deps.limiter.check("atlas:triage", {
-    limit: deps.config.dailyTriageLimit,
-    windowMs: DAY_MS,
-  }).ok;
+  const mayAsk =
+    (task.edited_by === null ||
+      deps.limiter.check(`atlas:triage:person:${task.edited_by}`, TRIAGE_PER_COLLEAGUE).ok) &&
+    (task.is_ai_blocker ||
+      deps.limiter.check("atlas:triage:no-question", {
+        limit: shareOf(deps.config.dailyTriageLimit),
+        windowMs: DAY_MS,
+      }).ok) &&
+    deps.limiter.check("atlas:triage", {
+      limit: deps.config.dailyTriageLimit,
+      windowMs: DAY_MS,
+    }).ok;
   const verdict = mayAsk ? await runTriage(deps, context) : TRIAGE_LIMIT_VERDICT;
 
   // Storage first: these two writes are the audit trail and the dedupe key, so
@@ -434,7 +456,16 @@ const held = (error: string | null): Dispatched => ({
  * May this alert interrupt the owner now? The model proposes, this decides: it read text that
  * anyone with an ingest key can write. Taken only when a message is about to go out.
  */
-function mayInterrupt(deps: MonitorDeps, quietHours: boolean): boolean {
+function mayInterrupt(deps: MonitorDeps, quietHours: boolean, task: TaskRecord): boolean {
+  if (!task.is_ai_blocker && !quietHours) {
+    const share = { ...ALERTS_PER_HOUR, limit: shareOf(ALERTS_PER_HOUR.limit) };
+    if (!deps.limiter.check("atlas:alerts:no-question", share).ok) return false;
+  }
+  if (task.edited_by !== null) {
+    const share = quietHours ? COLLEAGUE_ALERTS_PER_QUIET_PERIOD : COLLEAGUE_ALERTS_PER_HOUR;
+    const key = quietHours ? "atlas:alerts:quiet:colleagues" : "atlas:alerts:colleagues";
+    if (!deps.limiter.check(key, share).ok) return false;
+  }
   return quietHours
     ? deps.limiter.check("atlas:alerts:quiet", ALERTS_PER_QUIET_PERIOD).ok
     : deps.limiter.check("atlas:alerts", ALERTS_PER_HOUR).ok;
@@ -454,7 +485,8 @@ async function dispatch(
   // how urgent it is, so the fail-safe pings him directly, but not at night.
   const failSafe = verdict.error !== null && task.is_ai_blocker && !quietHours;
   if (verdict.verdict === "notify" && !failSafe) return held(null);
-  if (!mayInterrupt(deps, quietHours)) return held("alert limit reached");
+  const colleague = task.edited_by !== null;
+  if (!mayInterrupt(deps, quietHours, task)) return held("alert limit reached");
 
   const url = taskDeepLink(deps.config.siteUrl, task.id, task.project_id);
   const alert: AlertText = {
@@ -465,7 +497,8 @@ async function dispatch(
   };
 
   let hermesError: string | null = null;
-  if (verdict.verdict === "critical" && deps.config.alertChannel === "hermes") {
+  // Never a colleague's words: on that channel the assistant reads them as a turn, holding its tools.
+  if (verdict.verdict === "critical" && deps.config.alertChannel === "hermes" && !colleague) {
     const payload: AtlasAlertPayload = {
       task_id: task.id,
       ...alert,

@@ -49,10 +49,10 @@ select is((select count(*)::int from pg_policies
               and with_check ~* 'select\s+(public\.)?is_admin\(\)'),
           7, 'each table has admin_all with is_admin() as an InitPlan in using and with check (088 shape)');
 select is((select count(*)::int from pg_policies
-            where schemaname = 'public'
+            where schemaname = 'public' and policyname not like 'member%'
               and tablename in ('organizations', 'organization_domains', 'contacts', 'contact_emails',
                                 'project_contacts', 'interactions', 'interaction_contacts')),
-          7, 'and no other policy');
+          7, 'and no other policy of the owner (the member_* ones: 160)');
 
 -- 2. anon ------------------------------------------------------------------------------------------------
 select is(tests.sqlstate_as('anon', 'select 1 from public.contacts limit 1'), '42501', 'anon: contacts read refused');

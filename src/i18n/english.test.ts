@@ -52,6 +52,8 @@ const TOOL_WORD = /^[a-z]+$/;
 
 /** A file or a directory, with the reason. */
 const ALLOWED: readonly (readonly [prefix: string, patterns: readonly RegExp[]])[] = [
+  // What people write after a figure, in both languages: a table of words to find, never shown.
+  ["src/lib/money/amounts.ts", [/eur\(\?:os\?\)\?\|usd/, /mil\(\?:h/]],
   // `?dias=30` is in bookmarks and in the manual.
   ["src/lib/analytics/window.ts", [/^dias$/]],
   // Portuguese words an agent may send as an approval option.

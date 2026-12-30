@@ -212,20 +212,30 @@ describe("buildAgendaToday", () => {
 });
 
 describe("withTaskTitles", () => {
-  it("fills the linked task's title and leaves an unknown task null", () => {
+  it("fills the linked task's title, says when it is a colleague's, and leaves an unknown task null", () => {
     const section = buildAgendaToday(
       [
         ev({ id: "a", task_id: "t1" }),
         ev({ id: "b", task_id: "gone", starts_at: "2026-12-08T12:00:00.000Z" }),
         ev({ id: "c", starts_at: "2026-12-08T13:00:00.000Z" }),
+        ev({ id: "d", task_id: "t2", starts_at: "2026-12-08T14:00:00.000Z" }),
       ],
       "2026-12-08",
     );
-    const filled = withTaskTitles(section, new Map([["t1", "Marcar o dentista"]]));
-    expect(filled.events.map((e) => [e.id, e.task_id, e.task_title])).toEqual([
-      ["a", "t1", "Marcar o dentista"],
-      ["b", "gone", null],
-      ["c", null, null],
+    const filled = withTaskTitles(
+      section,
+      new Map([
+        ["t1", { title: "Marcar o dentista", edited_by: null }],
+        ["t2", { title: "Pay", edited_by: "ana" }],
+      ]),
+    );
+    expect(
+      filled.events.map((e) => [e.id, e.task_id, e.task_title, e.task_colleague_text]),
+    ).toEqual([
+      ["a", "t1", "Marcar o dentista", false],
+      ["b", "gone", null, false],
+      ["c", null, null, false],
+      ["d", "t2", "Pay", true],
     ]);
   });
 });

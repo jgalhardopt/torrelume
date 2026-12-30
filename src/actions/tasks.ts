@@ -34,9 +34,11 @@ import {
 } from "@/lib/contracts/common";
 import type { Database, Json, TablesInsert, TablesUpdate } from "@/lib/db/types";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { listAssignees } from "@/lib/people/assignees";
+import { getAdminUser, getPerson, type Person } from "@/lib/supabase/session";
+import { recordTaskEvents } from "@/lib/tasks/history";
 import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
-import { dbErrorMessage } from "@/lib/db/error-message";
+import { dbErrorMessage, type DbErrorLike } from "@/lib/db/error-message";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 type TaskInsert = TablesInsert<"tasks">;
@@ -48,9 +50,6 @@ export type TaskMutationResult =
   { readonly ok: true; readonly id: string } | { readonly ok: false; readonly error: ActionError };
 
 const CANVAS_PATH = "/";
-
-/** docs/01 §3 — `task_events.actor`: 'admin' for anything done from the torrelume UI. */
-const ADMIN_ACTOR = "admin";
 
 const UNAUTHORIZED = tr("Admin session required.");
 
@@ -142,6 +141,7 @@ export type ProjectNotesInput = z.input<typeof projectNotesSchema>;
  */
 async function resolveAssignee(
   supabase: SupabaseClient,
+  person: Person,
   assigneeId: string | null,
 ): Promise<
   | {
@@ -154,14 +154,11 @@ async function resolveAssignee(
     return { ok: true, columns: { assignee_type: "unassigned", assignee_id: null } };
   }
 
-  const { data, error } = await supabase
-    .from("agents")
-    .select("id, kind")
-    .eq("id", assigneeId)
-    .maybeSingle();
+  const { data: found, error } = await listAssignees(supabase, person, [assigneeId]);
+  const data = found[0];
 
   if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
-  if (data === null) return { ok: false, error: fail("not_found", tr("Assignee not found.")) };
+  if (data === undefined) return { ok: false, error: fail("not_found", tr("Assignee not found.")) };
 
   return {
     ok: true,
@@ -246,26 +243,13 @@ async function loadProjectRepoIds(
   };
 }
 
-/**
- * Append a `task_events` row. A failed event must not fail the mutation that already
- * committed — the UI would revert a write the database kept — so it is reported and swallowed.
- */
-async function recordEvent(
+const recordEvent = (
   supabase: SupabaseClient,
+  person: Person,
   taskId: string,
   type: string,
   payload: Record<string, unknown>,
-): Promise<void> {
-  const { error } = await supabase.from("task_events").insert({
-    task_id: taskId,
-    type,
-    actor: ADMIN_ACTOR,
-    payload: { via: "ui", ...payload } as Json,
-  });
-
-  if (error !== null)
-    console.error(`torrelume tasks: task_events insert failed — ${error.message}`);
-}
+): Promise<void> => recordTaskEvents(supabase, person, [{ taskId, type, payload }]);
 
 /** `inbox` is torrelume's own status for an unfiled task (docs/01 §2), as in the ingest service. */
 const initialStatus = (projectId: string | null): Database["public"]["Enums"]["task_status"] =>
@@ -277,8 +261,8 @@ const initialStatus = (projectId: string | null): Database["public"]["Enums"]["t
 
 /** Create a task, optionally inside a project. Returns the new id for optimistic selection. */
 export async function createTask(input: CreateTaskInput): Promise<TaskMutationResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return failure("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return failure("unauthorized", UNAUTHORIZED);
 
   const parsed = createTaskSchema.safeParse(input);
   if (!parsed.success) {
@@ -286,7 +270,7 @@ export async function createTask(input: CreateTaskInput): Promise<TaskMutationRe
   }
 
   const supabase = await createClient();
-  const assignee = await resolveAssignee(supabase, parsed.data.assignee_id);
+  const assignee = await resolveAssignee(supabase, person, parsed.data.assignee_id);
   if (!assignee.ok) return { ok: false, error: assignee.error };
 
   // A subtask must live on the same project as its parent. `createTask` is exported and
@@ -333,7 +317,7 @@ export async function createTask(input: CreateTaskInput): Promise<TaskMutationRe
   if (error !== null) return failure("internal_error", dbErrorMessage(error));
   if (data === null) return failure("not_found", tr("Project not found."));
 
-  await recordEvent(supabase, data.id, "created", {
+  await recordEvent(supabase, person, data.id, "created", {
     project_id: parsed.data.project_id,
     parent_task_id: parsed.data.parent_task_id,
     priority: parsed.data.priority,
@@ -347,8 +331,8 @@ export async function createTask(input: CreateTaskInput): Promise<TaskMutationRe
 
 /** Patch the editable fields of one task. Every field is optional; at least one is required. */
 export async function updateTask(id: string, patch: UpdateTaskInput): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsedId = uuidSchema.safeParse(id);
   if (!parsedId.success) {
@@ -374,7 +358,7 @@ export async function updateTask(id: string, patch: UpdateTaskInput): Promise<Ac
   if (parsed.data.sort_order !== undefined) columns.sort_order = parsed.data.sort_order;
 
   if (parsed.data.assignee_id !== undefined) {
-    const assignee = await resolveAssignee(supabase, parsed.data.assignee_id);
+    const assignee = await resolveAssignee(supabase, person, parsed.data.assignee_id);
     if (!assignee.ok) return { ok: false, error: assignee.error };
     Object.assign(columns, assignee.columns);
   }
@@ -413,8 +397,37 @@ export async function updateTask(id: string, patch: UpdateTaskInput): Promise<Ac
     return { ok: false, error: fail("not_found", tr("Task not found.")) };
   }
 
-  await recordEvent(supabase, id, "update", { fields: Object.keys(columns) });
+  await recordEvent(supabase, person, id, "update", { fields: Object.keys(columns) });
 
+  revalidatePath(CANVAS_PATH);
+  return { ok: true };
+}
+
+/**
+ * Accepts the text of a task that a colleague wrote, as it stands (ADR-0032 D7): the owner's agents may work
+ * on it again. `seenAt` is the `updated_at` of the task on the owner's screen, so nobody's words are accepted
+ * unread when they changed in the meantime. The owner's.
+ */
+export async function acceptTaskText(id: string, seenAt: string): Promise<ActionResult> {
+  if ((await getAdminUser()) === null) {
+    return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  }
+  const parsed = z.object({ id: uuidSchema, seenAt: isoDatetimeSchema }).safeParse({ id, seenAt });
+  if (!parsed.success) {
+    return { ok: false, error: fail("validation_failed", tr("Invalid task.")) };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ edited_by: null })
+    .eq("id", parsed.data.id)
+    .eq("updated_at", parsed.data.seenAt)
+    .is("deleted_at", null)
+    .select("id");
+  if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
+  if ((data ?? []).length === 0) {
+    return failure("not_found", tr("The task changed in the meantime. Read it again."));
+  }
   revalidatePath(CANVAS_PATH);
   return { ok: true };
 }
@@ -427,8 +440,8 @@ export async function setTaskStatus(
   id: string,
   status: z.infer<typeof writableTaskStatusSchema>,
 ): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsed = z.object({ id: uuidSchema, status: writableTaskStatusSchema }).safeParse({
     id,
@@ -458,7 +471,7 @@ export async function setTaskStatus(
     return { ok: false, error: fail("not_found", tr("Task not found.")) };
   }
 
-  await recordEvent(supabase, parsed.data.id, "status", { status: parsed.data.status });
+  await recordEvent(supabase, person, parsed.data.id, "status", { status: parsed.data.status });
 
   revalidatePath(CANVAS_PATH);
   return { ok: true };
@@ -474,11 +487,50 @@ export async function setTaskStatus(
  * that reappeared in the master list as `↳` rows under a dead parent.
  */
 
-/** Every live descendant of `rootIds`, across any depth of subtasks (bounded by `bulkIdsSchema`). */
-async function collectDescendants(
+/** As many ids as fit in one request, and as `bulkRestoreTasks` takes back. */
+const BRANCH_MAX = 200;
+
+/**
+ * Puts tasks in the bin, or takes them out. One statement for up to `BRANCH_MAX`: the database takes them
+ * all or, when it refuses one row (an agent holds it, ADR-0032 D7), none. It refuses the owner nothing,
+ * so only the owner may ask for more.
+ */
+async function setDeleted(
   supabase: SupabaseClient,
+  ids: readonly string[],
+  deletedAt: string | null,
+): Promise<{ readonly ids: string[]; readonly error: DbErrorLike | null }> {
+  const changed: string[] = [];
+  for (let at = 0; at < ids.length; at += BRANCH_MAX) {
+    const update = supabase
+      .from("tasks")
+      .update({ deleted_at: deletedAt })
+      .in("id", ids.slice(at, at + BRANCH_MAX));
+    const { data, error } = await (
+      deletedAt === null ? update.not("deleted_at", "is", null) : update.is("deleted_at", null)
+    ).select("id");
+    if (error !== null) return { ids: changed, error };
+    changed.push(...(data ?? []).map((row) => row.id));
+  }
+  return { ids: changed, error: null };
+}
+
+/**
+ * The row rules filter without a word: for another person no row means the tasks are gone, or not theirs to
+ * change, and that is no success. For the owner a second click on "Undo" stays one.
+ */
+const nothingChanged = (person: Person, ids: readonly string[]): boolean =>
+  person.role === "member" && ids.length === 0;
+
+/** `rootIds` and every live task below them, at any depth. */
+async function wholeBranches(
+  supabase: SupabaseClient,
+  person: Person,
   rootIds: readonly string[],
-): Promise<string[]> {
+): Promise<
+  | { readonly ok: true; readonly ids: string[]; readonly below: string[] }
+  | { readonly ok: false; readonly error: ActionError }
+> {
   const found = new Set<string>();
   let frontier = [...rootIds];
   while (frontier.length > 0) {
@@ -487,21 +539,35 @@ async function collectDescendants(
       .select("id, parent_task_id")
       .in("parent_task_id", frontier)
       .is("deleted_at", null);
-    if (error !== null) {
-      console.error(`torrelume tasks: descendant read failed — ${error.message}`);
-      break;
-    }
+    if (error !== null) return { ok: false, error: branchError(error) };
     frontier = (data ?? [])
       .map((row) => row.id)
       .filter((id) => !found.has(id) && !rootIds.includes(id));
     for (const id of frontier) found.add(id);
+    if (person.role === "member" && rootIds.length + found.size > BRANCH_MAX) {
+      return failure(
+        "validation_failed",
+        tr("With their subtasks these are more than {BRANCH_MAX} tasks. Select fewer.", {
+          BRANCH_MAX,
+        }),
+      );
+    }
   }
-  return [...found];
+  return { ok: true, ids: [...rootIds, ...found], below: [...found] };
 }
 
+/** The sentence for a branch the database refused. */
+const branchError = (error: DbErrorLike): ActionError =>
+  fail(
+    "internal_error",
+    /^(agent_holds_task|assignee_not_allowed)/.test(error.message ?? "")
+      ? tr("One of these tasks, or of their subtasks, belongs to an agent. Nothing was changed.")
+      : dbErrorMessage(error),
+  );
+
 export async function deleteTask(id: string): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) {
@@ -512,41 +578,25 @@ export async function deleteTask(id: string): Promise<ActionResult> {
   const now = new Date().toISOString();
 
   // The subtree is read before the parent is marked, while the links are still live.
-  const children = await collectDescendants(supabase, [parsed.data]);
+  const branch = await wholeBranches(supabase, person, [parsed.data]);
+  if (!branch.ok) return branch;
 
-  const { data, error } = await supabase
-    .from("tasks")
-    .update({ deleted_at: now })
-    .eq("id", parsed.data)
-    .is("deleted_at", null)
-    .select("id");
-
-  if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
-  if ((data ?? []).length === 0) {
+  const { ids, error } = await setDeleted(supabase, branch.ids, now);
+  if (error !== null) return { ok: false, error: branchError(error) };
+  if (ids.length === 0) {
     return { ok: false, error: fail("not_found", tr("Task not found.")) };
   }
 
-  if (children.length > 0) {
-    const { error: childrenError } = await supabase
-      .from("tasks")
-      .update({ deleted_at: now })
-      .in("id", children)
-      .is("deleted_at", null);
-    if (childrenError !== null) {
-      console.error(`torrelume tasks: subtree delete failed — ${childrenError.message}`);
-    }
-  }
-
   // The ids on the event are what `restoreTask` uses to bring the subtree back.
-  await recordEvent(supabase, parsed.data, "deleted", { children });
+  await recordEvent(supabase, person, parsed.data, "deleted", { children: branch.below });
   revalidatePath(CANVAS_PATH);
   return { ok: true };
 }
 
 /** Undo a soft-delete: clear `deleted_at` so the task returns with its history intact. */
 export async function restoreTask(id: string): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) {
@@ -579,30 +629,23 @@ export async function restoreTask(id: string): Promise<ActionResult> {
     ? rawChildren.filter((child): child is string => typeof child === "string")
     : [];
 
-  const { data, error } = await supabase
+  // A second undo must not bring back a subtask that was deleted by itself since.
+  const { data: root, error: rootError } = await supabase
     .from("tasks")
-    .update({ deleted_at: null })
+    .select("id")
     .eq("id", parsed.data)
     .not("deleted_at", "is", null)
-    .select("id");
+    .maybeSingle();
+  if (rootError !== null) return { ok: false, error: branchError(rootError) };
+  if (root === null) return { ok: false, error: fail("not_found", tr("Task not found.")) };
 
-  if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
-  if ((data ?? []).length === 0) {
+  const { ids, error } = await setDeleted(supabase, [parsed.data, ...children], null);
+  if (error !== null) return { ok: false, error: branchError(error) };
+  if (ids.length === 0) {
     return { ok: false, error: fail("not_found", tr("Task not found.")) };
   }
 
-  if (children.length > 0) {
-    const { error: childrenError } = await supabase
-      .from("tasks")
-      .update({ deleted_at: null })
-      .in("id", children)
-      .not("deleted_at", "is", null);
-    if (childrenError !== null) {
-      console.error(`torrelume tasks: subtree restore failed — ${childrenError.message}`);
-    }
-  }
-
-  await recordEvent(supabase, parsed.data, "restored", {});
+  await recordEvent(supabase, person, parsed.data, "restored", {});
   revalidatePath(CANVAS_PATH);
   return { ok: true };
 }
@@ -611,6 +654,8 @@ export async function restoreTask(id: string): Promise<ActionResult> {
 /* Bulk actions on a master-list selection                                    */
 /* -------------------------------------------------------------------------- */
 
+/** What a bulk delete gave back: more than a selection, because the subtasks went too. */
+const restoreIdsSchema = z.array(uuidSchema).min(1).max(10_000);
 const bulkIdsSchema = z.array(uuidSchema).min(1, tr("Select tasks.")).max(200);
 const bulkPatchSchema = z
   .object({
@@ -621,32 +666,27 @@ const bulkPatchSchema = z
     message: tr("Nothing to change."),
   });
 
-/** One `task_events` insert for the whole batch — the audit trail of a bulk edit. */
-async function recordBulkEvent(
+/** The audit trail of a bulk edit: one event per task. */
+const recordBulkEvent = (
   supabase: SupabaseClient,
+  person: Person,
   taskIds: readonly string[],
   type: string,
   payload: Record<string, unknown>,
-): Promise<void> {
-  if (taskIds.length === 0) return;
-  const { error } = await supabase.from("task_events").insert(
-    taskIds.map((taskId) => ({
-      task_id: taskId,
-      type,
-      actor: ADMIN_ACTOR,
-      payload: { via: "ui", bulk: true, ...payload } as Json,
-    })),
+): Promise<void> =>
+  recordTaskEvents(
+    supabase,
+    person,
+    taskIds.map((taskId) => ({ taskId, type, payload: { bulk: true, ...payload } })),
   );
-  if (error !== null) console.error(`torrelume tasks: bulk event insert failed — ${error.message}`);
-}
 
 /** Set status and/or priority on many tasks at once. Only live rows are touched. */
 export async function bulkUpdateTasks(
   ids: readonly string[],
   patch: unknown,
 ): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsedIds = bulkIdsSchema.safeParse(ids);
   const parsedPatch = bulkPatchSchema.safeParse(patch);
@@ -673,7 +713,8 @@ export async function bulkUpdateTasks(
   if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
 
   const updatedIds = (data ?? []).map((row) => row.id);
-  await recordBulkEvent(supabase, updatedIds, "update", {
+  if (nothingChanged(person, updatedIds)) return failure("not_found", tr("Task not found."));
+  await recordBulkEvent(supabase, person, updatedIds, "update", {
     fields: Object.keys(columns),
     ...(columns.status === undefined ? {} : { status: columns.status }),
     ...(columns.priority === undefined ? {} : { priority: columns.priority }),
@@ -687,8 +728,8 @@ export async function bulkUpdateTasks(
 export async function bulkDeleteTasks(
   ids: readonly string[],
 ): Promise<{ ok: true; ids: string[] } | { ok: false; error: ActionError }> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsedIds = bulkIdsSchema.safeParse(ids);
   if (!parsedIds.success) {
@@ -699,64 +740,35 @@ export async function bulkDeleteTasks(
   const now = new Date().toISOString();
 
   // Like `deleteTask`, the whole subtree goes and the undo restores all of it.
-  const descendants = await collectDescendants(supabase, [...parsedIds.data]);
+  const branch = await wholeBranches(supabase, person, parsedIds.data);
+  if (!branch.ok) return branch;
 
-  const { data, error } = await supabase
-    .from("tasks")
-    .update({ deleted_at: now })
-    .in("id", [...parsedIds.data])
-    .is("deleted_at", null)
-    .select("id");
+  const { ids: deletedIds, error } = await setDeleted(supabase, branch.ids, now);
+  if (error !== null) return { ok: false, error: branchError(error) };
+  if (nothingChanged(person, deletedIds)) return failure("not_found", tr("Task not found."));
 
-  if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
-
-  const deletedIds = (data ?? []).map((row) => row.id);
-
-  if (descendants.length > 0) {
-    const { data: childRows, error: childrenError } = await supabase
-      .from("tasks")
-      .update({ deleted_at: now })
-      .in("id", descendants)
-      .is("deleted_at", null)
-      .select("id");
-    if (childrenError !== null) {
-      console.error(`torrelume tasks: bulk subtree delete failed — ${childrenError.message}`);
-    } else {
-      deletedIds.push(...(childRows ?? []).map((row) => row.id));
-    }
-  }
-
-  await recordBulkEvent(supabase, deletedIds, "deleted", {});
+  await recordBulkEvent(supabase, person, deletedIds, "deleted", {});
   revalidatePath(CANVAS_PATH);
   return { ok: true, ids: deletedIds };
 }
 
 /** Undo `bulkDeleteTasks`. */
 export async function bulkRestoreTasks(ids: readonly string[]): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
-  const parsedIds = bulkIdsSchema.safeParse(ids);
-  if (!parsedIds.success) {
+  const parsedIds = restoreIdsSchema.safeParse(ids);
+  // One statement for another person, so that a refusal changes nothing; they cannot delete more than that.
+  if (!parsedIds.success || (person.role === "member" && ids.length > BRANCH_MAX)) {
     return { ok: false, error: fail("validation_failed", tr("Invalid selection.")) };
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tasks")
-    .update({ deleted_at: null })
-    .in("id", [...parsedIds.data])
-    .not("deleted_at", "is", null)
-    .select("id");
+  const { ids: restoredIds, error } = await setDeleted(supabase, parsedIds.data, null);
+  if (error !== null) return { ok: false, error: branchError(error) };
+  if (nothingChanged(person, restoredIds)) return failure("not_found", tr("Task not found."));
 
-  if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
-
-  await recordBulkEvent(
-    supabase,
-    (data ?? []).map((row) => row.id),
-    "restored",
-    {},
-  );
+  await recordBulkEvent(supabase, person, restoredIds, "restored", {});
   revalidatePath(CANVAS_PATH);
   return { ok: true };
 }
@@ -809,6 +821,7 @@ const createTasksSchema = z.object({
  */
 async function resolveAssignees(
   supabase: SupabaseClient,
+  person: Person,
   ids: readonly string[],
 ): Promise<
   | { readonly ok: true; readonly kinds: ReadonlyMap<string, AssigneeType> }
@@ -816,14 +829,11 @@ async function resolveAssignees(
 > {
   if (ids.length === 0) return { ok: true, kinds: new Map() };
 
-  const { data, error } = await supabase
-    .from("agents")
-    .select("id, kind")
-    .in("id", [...ids]);
+  const { data, error } = await listAssignees(supabase, person, ids);
   if (error !== null) return { ok: false, error: fail("internal_error", dbErrorMessage(error)) };
 
   const kinds = new Map<string, AssigneeType>();
-  for (const agent of data ?? []) kinds.set(agent.id, agent.kind === "ai" ? "ai" : "human");
+  for (const agent of data) kinds.set(agent.id, agent.kind === "ai" ? "ai" : "human");
 
   for (const id of ids) {
     if (!kinds.has(id)) return { ok: false, error: fail("not_found", tr("Assignee not found.")) };
@@ -835,8 +845,8 @@ export async function createTasks(
   projectId: string | null,
   items: readonly CreateTasksInput[],
 ): Promise<CreateTasksResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return failure("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return failure("unauthorized", UNAUTHORIZED);
 
   const parsed = createTasksSchema.safeParse({ project_id: projectId, items });
   if (!parsed.success) {
@@ -852,7 +862,7 @@ export async function createTasks(
     ),
   ];
 
-  const assignees = await resolveAssignees(supabase, assigneeIds);
+  const assignees = await resolveAssignees(supabase, person, assigneeIds);
   if (!assignees.ok) return { ok: false, error: assignees.error };
 
   // One lookup for the whole batch: every row shares the project, so the valid
@@ -902,25 +912,20 @@ export async function createTasks(
   const created = data ?? [];
   if (created.length === 0) return failure("not_found", tr("Project not found."));
 
-  // One event per task, one statement — same vocabulary as `createTask` (docs/01 §3).
-  const { error: eventError } = await supabase.from("task_events").insert(
+  await recordTaskEvents(
+    supabase,
+    person,
     created.map((row, index) => ({
-      task_id: row.id,
+      taskId: row.id,
       type: "created",
-      actor: ADMIN_ACTOR,
       payload: {
-        via: "ui",
         batch: created.length,
         project_id: parsed.data.project_id,
         priority: rows[index]?.priority ?? "medium",
         is_ai_blocker: rows[index]?.is_ai_blocker ?? false,
-      } as Json,
+      },
     })),
   );
-  // A failed event must not revert tasks the database already kept (see `recordEvent`).
-  if (eventError !== null) {
-    console.error(`torrelume tasks: task_events batch insert failed — ${eventError.message}`);
-  }
 
   revalidatePath(CANVAS_PATH);
   return { ok: true, ids: created.map((row) => row.id) };
@@ -934,8 +939,8 @@ export async function createSubtask(
   parentTaskId: string,
   input: CreateSubtaskInput,
 ): Promise<TaskMutationResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return failure("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return failure("unauthorized", UNAUTHORIZED);
 
   const parsedParent = uuidSchema.safeParse(parentTaskId);
   if (!parsedParent.success) return failure("validation_failed", tr("Invalid parent task."));
@@ -974,8 +979,8 @@ export async function updateProjectNotes(
   projectId: string,
   notes: ProjectNotesInput,
 ): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: fail("unauthorized", UNAUTHORIZED) };
 
   const parsedId = uuidSchema.safeParse(projectId);
   if (!parsedId.success) {

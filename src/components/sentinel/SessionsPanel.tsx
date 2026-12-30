@@ -1,7 +1,7 @@
 /**
  * The "Sessões" list: Claude Code sessions registered by the torrelume pack
  * (`agent_sessions`), the latest per mandate (`loadAgentSessions()` in
- * `src/app/(admin)/sentinela/data.ts`): agent, project, the working directory's basename, model,
+ * `src/app/(app)/(admin)/sentinela/data.ts`): agent, project, the working directory's basename, model,
  * when it started, its last event, and whether it ended. `sessions === null` means the read failed:
  * the panel says so instead of pretending there are none.
  */

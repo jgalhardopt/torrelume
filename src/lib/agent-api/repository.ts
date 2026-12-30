@@ -115,6 +115,8 @@ export interface AtlasNotification {
   summary: string;
   action: string | null;
   created_at: string;
+  /** The task it is about, for whose words are in it. */
+  task: { edited_by: string | null } | null;
 }
 
 export interface TaskFilter {

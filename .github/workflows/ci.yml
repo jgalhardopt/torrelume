@@ -181,7 +181,11 @@ jobs:
             grep -E '^(NEXT_PUBLIC_SUPABASE_(URL|PUBLISHABLE_KEY)|SUPABASE_SERVICE_ROLE_KEY|SHARE_TOKEN_PEPPER)=' .env.local
             echo "E2E_ADMIN_EMAIL=owner@example.com"
             echo "TORRELUME_INGEST_KEY=$key"
+            # Where the stack's mail arrives: the spec with two people reads a sign-in code there.
+            echo "E2E_MAIL_URL=$(supabase status -o env | sed -n -E 's/^(MAILPIT|INBUCKET)_URL="(.*)"$/\2/p' | head -n 1)"
           } >> "$GITHUB_ENV"
+      - name: The mail address was found
+        run: test -n "$E2E_MAIL_URL"
       - run: npm run test:e2e -- --reporter=list,github,html
         env:
           PLAYWRIGHT_HTML_OPEN: never

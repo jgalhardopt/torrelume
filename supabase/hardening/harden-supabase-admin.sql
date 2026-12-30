@@ -43,14 +43,17 @@
 -- 4b Public functions: PUBLIC, anon and authenticated execute nothing in schema public except the
 --    allowlist in torrelume_guard.public_execute_allowed(): pg_trgm and, for authenticated, is_admin(),
 --    mint_mandate_key, kill_switch, mandate_resume, sentinel_event_resolve, mandate_bind_gateway_key,
---    global_keys_resume, mandate_rotate_key, mandate_set_budget, the mail account and grant functions
---    and mail_rules_reorder. The repair revokes anything else, so a restore with Supabase's default
+--    global_keys_resume, mandate_rotate_key, mandate_set_budget, the mail account and grant functions,
+--    mail_rules_reorder and the access rules of ADR-0032. The repair revokes anything else, so a restore with Supabase's default
 --    ACLs, a migration that forgets its REVOKE or a hand GRANT is closed again by the next run, for
 --    every function in public, 043+ included.
 -- 5  Event triggers, ENABLE ALWAYS (replica mode must not skip them): no non-superuser may drop
 --    audit_log or anything of it (columns, constraints, indexes, policies, triggers, sequence,
 --    functions, types), drop or rename the schema holding it, or ALTER its two types. postgres owns
 --    the database and so schema public, and a schema owner may otherwise drop anything in it.
+-- 6  The planner's samples (migration 166): audit_log, which postgres no longer owns, keeps none
+--    either, and the ones taken before are dropped. A row estimate that is made from them would tell
+--    somebody who may not read a table what is in it.
 --
 -- Before you give torrelume_gateway or torrelume_sentinel a password, run
 -- `select torrelume_guard.check_hardening();` and stop on an error: it fails while one of them has
@@ -155,6 +158,15 @@ comment on schema torrelume_guard is
 --     opens, decides and closes Atlas's mail windows (ADR-0026, 102);
 --   * public.mail_rules_reorder(uuid[]) for authenticated: the order of the mail rules in one statement
 --     (151). SECURITY INVOKER, so the admin_all policy decides; anybody else changes no row.
+--   * what decides or shows the access of the people the owner invited, for authenticated (ADR-0032, 160 and
+--     161): is_member(), my_projects(), my_tasks(), my_contacts(), my_organizations(), my_new_contact(),
+--     my_new_organization() and sees_every_project(), which the member policies call as the signed-in user, so without them every read
+--     fails, the owner's too; my_access() and agent_names() for the screens; person_task_event() for comments;
+--     may_write_task() before the server touches a task's files (165).
+--     None checks is_admin(): each answers for the caller only, and nothing for somebody without access;
+--   * public.atlas_money_access(boolean) for authenticated: the owner lets Atlas read money, or stops it (163);
+--   * public.person_admit(uuid, text) and public.person_close(uuid, uuid) for authenticated: the owner lets a
+--     person in and ends their access (164).
 -- Add to the list in this file, nowhere else.
 create or replace function torrelume_guard.public_execute_allowed(p_fn oid, p_role text)
 returns boolean
@@ -182,7 +194,23 @@ as $fn$
                      pg_catalog.to_regprocedure('public.mail_grant_decide(uuid, boolean, integer, public.mail_grant_scope)'),
                      pg_catalog.to_regprocedure('public.mail_grant_open(uuid[], public.mail_grant_scope, integer, text)'),
                      pg_catalog.to_regprocedure('public.mail_grant_close(uuid)'),
-                     pg_catalog.to_regprocedure('public.mail_rules_reorder(uuid[])'))),
+                     pg_catalog.to_regprocedure('public.mail_rules_reorder(uuid[])'),
+                     pg_catalog.to_regprocedure('public.is_member()'),
+                     pg_catalog.to_regprocedure('public.my_projects(public.access_part, public.access_level)'),
+                     pg_catalog.to_regprocedure('public.my_tasks(public.access_level)'),
+                     pg_catalog.to_regprocedure('public.my_contacts(public.access_level)'),
+                     pg_catalog.to_regprocedure('public.my_organizations(public.access_level)'),
+                     pg_catalog.to_regprocedure('public.my_new_contact(uuid, text, timestamptz)'),
+                     pg_catalog.to_regprocedure('public.my_new_organization(uuid, text, timestamptz)'),
+                     pg_catalog.to_regprocedure('public.sees_every_project()'),
+                     pg_catalog.to_regprocedure('public.my_access()'),
+                     pg_catalog.to_regprocedure('public.agent_names()'),
+                     pg_catalog.to_regprocedure('public.person_task_event(uuid, text, jsonb)'),
+                     pg_catalog.to_regprocedure('public.atlas_money_access(boolean)'),
+                     pg_catalog.to_regprocedure('public.person_admit(uuid, text)'),
+                     pg_catalog.to_regprocedure('public.person_close(uuid, uuid)'),
+                     pg_catalog.to_regprocedure('public.may_write_task(uuid)'),
+                     pg_catalog.to_regprocedure('public.person_new_contact(uuid, text, text, text[], text[], text, boolean)'))),
     false);
 $fn$;
 revoke all on function torrelume_guard.public_execute_allowed(oid, text) from public;
@@ -538,7 +566,37 @@ create event trigger torrelume_protect_audit_log_schema on ddl_command_end when 
   execute function torrelume_guard.protect_audit_log_schema();
 alter event trigger torrelume_protect_audit_log_schema enable always;
 
--- 6. verify --------------------------------------------------------------------------------------------
+-- 6. no samples for the planner ------------------------------------------------------------------------------------
+do $$
+declare
+  v_column text;
+  v_index  text;
+begin
+  if pg_catalog.to_regclass('public.audit_log') is not null then
+    for v_column in select a.attname from pg_catalog.pg_attribute a
+                     where a.attrelid = 'public.audit_log'::regclass and a.attnum > 0 and not a.attisdropped loop
+      execute format('alter table public.audit_log alter column %I set statistics 0', v_column);
+    end loop;
+  end if;
+  -- What an index works out from a column is sampled too (migration 166 does this for the indexes it owns).
+  for v_index in
+    select format('alter index public.%I alter column %s set statistics 0', i.relname, a.attnum)
+      from pg_catalog.pg_index x
+      join pg_catalog.pg_class i on i.oid = x.indexrelid
+      join pg_catalog.pg_class t on t.oid = x.indrelid
+      join pg_catalog.pg_attribute a on a.attrelid = i.oid and a.attnum > 0
+     where t.relnamespace = 'public'::regnamespace and t.relkind in ('r', 'p')
+       and x.indkey[a.attnum - 1] = 0 and coalesce(a.attstattarget, -1) <> 0
+  loop
+    execute v_index;
+  end loop;
+  delete from pg_catalog.pg_statistic s
+   using pg_catalog.pg_attribute a, pg_catalog.pg_class c
+   where a.attrelid = s.starelid and a.attnum = s.staattnum and a.attstattarget = 0
+     and c.oid = a.attrelid and c.relnamespace = 'public'::regnamespace;
+end $$;
+
+-- 7. verify --------------------------------------------------------------------------------------------
 select torrelume_guard.check_hardening() as hardening;
 
 commit;

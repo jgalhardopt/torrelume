@@ -40,7 +40,7 @@ Anywhere that runs Node 22 or a container, next to a Supabase stack: hosted, or 
 
 | Path | What it is |
 | --- | --- |
-| `src/app/(admin)/` | The owner's pages |
+| `src/app/(app)/(admin)/` | The owner's pages |
 | `src/app/share/[token]` | A guest's page, without a session |
 | `src/app/api/webhooks/ingest` | Work from outside |
 | `src/app/api/agent/`, `src/app/api/mcp` | The two APIs for agents |

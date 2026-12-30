@@ -9,7 +9,7 @@ import { useId, useState, useTransition } from "react";
 
 import { createAgent, setAgentActive, updateAgent, type CreateAgentInput } from "@/actions/agents";
 import type { ActionResult } from "@/actions/projects";
-import type { AgentRow } from "@/app/(admin)/settings/data";
+import type { AgentRow } from "@/app/(app)/(admin)/settings/data";
 import { useToast } from "@/components/shell/Toaster";
 import { BUTTON, BUTTON_PRIMARY, BUTTON_QUIET, FIELD, FIELD_LABEL } from "@/components/ui";
 import { AGENT_SLUG_MAX, agentSlugFrom, isBuiltInAgent } from "@/lib/agents/slug";

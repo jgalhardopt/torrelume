@@ -78,10 +78,13 @@ export async function loadFeed(
       projects = read.data ?? [];
     }
 
-    // The agents' own names, when an agent did something (a small table, read whole).
+    // The agents' own names, when an agent or a colleague did something (a small table, read whole).
     let agents: FeedAgent[] = [];
-    if (rows.some((event) => /^(agent|hermes):/i.test(event.actor.trim()))) {
-      const read = await supabase.from("agents").select("slug, name, hermes_profile").limit(500);
+    if (rows.some((event) => /^(agent|hermes|person):/i.test(event.actor.trim()))) {
+      const read = await supabase
+        .from("agents")
+        .select("slug, name, hermes_profile, profile_id")
+        .limit(500);
       if (read.error !== null) return failed("agent names", read.error.message);
       agents = read.data ?? [];
     }

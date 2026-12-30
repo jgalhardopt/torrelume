@@ -62,14 +62,14 @@ Triggers keep `updated_at`, write a `status` event whenever a status changes, an
 
 ## 5. Row level security
 
-Every table has row level security on, with one policy: a signed-in user for whom `is_admin()` is true may do everything, and nobody else may do anything. The
-anonymous role has no privileges at all.
+Every table has row level security on. A signed-in user for whom `is_admin()` is true, the owner, may do everything. A person the owner let in has the `member_*`
+policies of §9.25 on the tables that belong to a part of a project, and nothing on the rest. The anonymous role has no privileges at all.
 
 Guests, agents and webhooks never get a database session. Their requests go through server code that uses the service role and checks the token
 or key itself (docs/02 §1).
 
-Realtime publishes `tasks`, `projects`, `project_edges`, `approvals` and the canvas tables. Row level security applies to it, so only the owner's
-session receives changes.
+Realtime publishes `tasks`, `projects`, `project_edges`, `approvals` and the canvas tables. Row level security applies to it, so a session receives the
+changes of the rows it may read. A deletion is the exception: it reaches every subscriber, and carries the row's key and nothing else, which is ids in every published table.
 
 A migration that adds a table states its grants. New Supabase projects give new tables none.
 
@@ -357,3 +357,64 @@ ADR-0029.
 - A check refuses any text from a mail in a transcript or a result; only a marker may stand there.
 - A call's cost is one `usage_ledger` row with the meter `voice`.
 - "Stop everything" ends open calls through a trigger. The owner can delete an ended call; its cost stays.
+
+### 9.25 People and access
+
+ADR-0032. One owner as before (`profiles.role = 'admin'`), and other people beside. In an install where nobody was let in, no query answers differently.
+
+| Object | What it is |
+| --- | --- |
+| `profiles` with `role = 'member'`, `name`, `closed_at` | A person the owner let in. `closed_at` ends every right from the next query on, in open sessions too. The row stays, so history keeps its author |
+| `agents.profile_id` | The person behind a `human` agent, so tasks can be assigned to them |
+| `teams`, `team_members` | Departments |
+| `access_grants` | For one person or one department, on one project or on all (`project_id` null): `lead`, and a level (`none`, `read`, `write`) for each of `work`, `docs`, `clients` and `money` |
+| `tasks.created_by`, `tasks.edited_by`, `project_notes.author_profile_id` | Who made it, and whose words a task carries until the owner accepts them |
+
+- **The rule** is one function, `member_projects(person, part, level)`. Grants add up and the strongest wins. The policies call it through `my_projects()`, `my_tasks()`,
+  `my_contacts()` and `my_organizations()`, which answer for whoever is signed in.
+- **Which table belongs to which part**, and what `write` allows on it, is written once, as JSON, in `supabase/tests/160-access-matrix.test.sql`. A table that is in no
+  list fails that test, so a new table is a decision. The demo's store is tested against the same text.
+- **Inside a row**, the trigger `member_write_guard` lists per table the columns a person may set; everything else is filled in or refused (`42501 not_yours_to_set`).
+  `member_task_guard` adds what depends on other rows: a task that an agent holds is read-only, only the owner gives work to an agent, and a task is assigned only
+  to somebody who can open it.
+- **History** is written by functions, never by the person: `person_task_event()` names them as `person:<profile id>`.
+
+### 9.26 Money
+
+| Table | What it holds |
+| --- | --- |
+| `project_money` | One row per project: the currency, the agreed value and a note |
+| `project_money_lines` | Income and cost: planned, invoiced or paid, with a label, an amount and dates |
+
+- `project_notes.is_money` and `reports.is_money` file a text under Money: the Money right opens it, Documents does not.
+- The service role has no right on the money tables. Server code reads them in the session of whoever asks.
+- The assistant reads money only after the owner switches it on, and then with the rights of the person it is answering (`atlas_money_read()`). MCP, mandate keys, the
+  briefing and share links never carry it. `audit_log` records who changed what, never an amount.
+
+### 9.27 People come and go
+
+| Function | Caller | Does |
+| --- | --- | --- |
+| `person_admit(profile_id, name)` | the owner | Makes the account a `member` with a name and a `human` agent. Gives no access by itself |
+| `person_close(profile_id, tasks_to?)` | the owner | Sets `closed_at`, removes grants and departments, passes each open task to `tasks_to` where that person can open the project and to nobody otherwise. Deletes no person |
+
+The account itself is made and blocked by the app at the auth server, with sign-up closed. An address that is let in again as another person gets a new account; the
+earlier one gives the address up and keeps its name on what it wrote.
+
+### 9.28 People at work
+
+- `may_write_task(task)` says whether the caller may change a task and its files. The server asks it in the caller's session before it signs, stores or deletes a file with
+  the service key.
+- `person_new_contact(...)` makes a card, its addresses and its place in a project with the caller's own rights, or nothing.
+- What an agent reads about a task has `colleague_text`: true while `tasks.edited_by` is set.
+- Which server actions other people may call is listed in `src/test/open-actions.ts`, and which files use the service key and why in
+  `src/lib/people/server-paths.test.ts`. Anything not listed fails there.
+
+### 9.29 After the security review
+
+- No column in `public` keeps planner samples (`set statistics 0`), and neither does an expression that an index is built on: Postgres makes its row estimates from
+  them, and they were made from rows the asker may not read. **A new column, or a new index over an expression, needs the same**, and a test fails without it.
+- When a person bins or restores tasks, the trigger `member_task_bin` takes whole branches or nothing and writes the line of history itself.
+- The bucket `task-media` takes a list of types without SVG, HTML and XML. The app stores such a file as plain text.
+- That an account's address changed is on record in `audit_log`, without the address.
+

@@ -147,8 +147,16 @@ describe("briefing content", () => {
     expect(result.approvals[0]?.options).toEqual(["approve", "reject"]);
   });
 
+  it("says in the spoken summary when the title it quotes is a colleague's", async () => {
+    expect(result.text_pt).not.toContain("palavras de um colega");
+    for (const task of repo.state.tasks) task.edited_by = "99999999-9999-4999-8999-999999999999";
+    const outcome = await handleBriefing(deps(), get());
+    expect(agentBriefingSchema.parse(outcome.body).text_pt).toContain("nas palavras de um colega:");
+  });
+
   it("separates urgent, overdue, due today and the 48 h window", () => {
     expect(result.urgent_tasks.map((task) => task.id)).toEqual([URGENT_ID]);
+    expect(result.urgent_tasks[0]?.colleague_text).toBe(false);
     expect(result.overdue.map((task) => task.id)).toEqual([OVERDUE_ID]);
     expect(result.due_today.map((task) => task.id)).toEqual([TODAY_ID]);
     // `due_soon` is the contract's "< 48 h" window and contains today's deadlines;
@@ -171,9 +179,19 @@ describe("briefing content", () => {
         verdict: "notify",
         summary: "Webhook em baixo desde as 08:00",
         action: "Verificar o Caddy",
+        colleague_text: false,
         created_at: expect.any(String),
       },
     ]);
+  });
+
+  it("says when what Atlas noted about a task was made from a colleague's words", async () => {
+    for (const notification of repo.state.notifications) {
+      notification.task = { edited_by: "99999999-9999-4999-8999-999999999999" };
+    }
+    const [notification] = (await briefing(deps())).notifications;
+    expect(notification).toMatchObject({ colleague_text: true });
+    expect(JSON.stringify(notification)).not.toContain("99999999");
   });
 
   it("sorts each list by absolute urgency", async () => {

@@ -3,6 +3,10 @@
   " (no key: {envKey})": " (sem chave: {envKey})",
   ", changed in": ", mudado em",
   "(default)": "(predefinição)",
+  "Could not read who has access.": "Não foi possível ler quem tem acesso.",
+  "Let other people in, and choose the projects and the parts each of them may open.": "Dá entrada a outras pessoas e escolhe os projetos e as partes que cada uma pode abrir.",
+  "Open People": "Abrir Pessoas",
+  "People": "Pessoas",
   "{app}. This page is not indexed.": "{app}. Esta página não é indexada.",
   "{asked} and {stuck}": "{asked} e {stuck}",
   "{count} approval requests": "{count} pedidos de aprovação",
@@ -414,5 +418,16 @@
   "You and Atlas come with the install and stay active.": "Tu e o Atlas vêm com a instalação e ficam sempre ativos.",
   "You have no open tasks": "Não tens tarefas abertas",
   "Your name (optional)": "O teu nome (opcional)",
-  "your tasks": "as tuas tarefas"
+  "your tasks": "as tuas tarefas",
+  "That is your own address.": "Esse é o teu próprio endereço.",
+  "Write a valid e-mail address.": "Escreve um endereço de email válido.",
+  "Before you invite people, sign-in codes must have {digits} digits: set it in the auth server and in LOGIN_CODE_LENGTH.": "Antes de convidares pessoas, os códigos de entrada têm de ter {digits} dígitos: define-o no servidor de autenticação e em LOGIN_CODE_LENGTH.",
+  "This person already has access.": "Esta pessoa já tem acesso.",
+  "The auth server did not create the account.": "O servidor de autenticação não criou a conta.",
+  "Invalid person.": "Pessoa inválida.",
+  "Invalid access.": "Acesso inválido.",
+  "Write a name, up to 60 characters.": "Escreve um nome, até 60 caracteres.",
+  "There is already a department with this name.": "Já existe um departamento com esse nome.",
+  "Invalid department.": "Departamento inválido.",
+  "This address had access before. Say whether it is the same person.": "Este endereço já teve acesso. Diz se é a mesma pessoa."
 }

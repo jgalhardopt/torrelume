@@ -4,12 +4,18 @@ import type { SupportedRpc } from "./schema";
 import type { Sandbox } from "./sandbox";
 import type { RowSource } from "./query";
 import { parseFilter } from "./parse";
+import type { PersonRules } from "./rules";
 import { insertRows, updateRows } from "./write";
 import { timestampText } from "./values";
 import type { Work } from "./work";
 
 export type RpcContext = {
+  /** What the caller reads. */
   readonly source: RowSource;
+  /** Every row, for the functions that run with their owner's rights. */
+  readonly all: RowSource;
+  /** The colleague the visitor chose to see as; nobody when the caller is the owner. */
+  readonly rules?: PersonRules;
   /** Opens the visitor's sandbox: only a function that writes calls it. */
   readonly sandbox: () => Sandbox;
   readonly now: number;
@@ -215,7 +221,154 @@ function overview(args: Args, context: RpcContext): Json {
   };
 }
 
+/* ---------------------------------------- people (ADR-0032) ---------------------------------------- */
+
+const forbidden = (message: string): StoreError => new StoreError(403, "42501", message);
+
+/** `agent_names`: who a task can be given to, without the rest of `agents`. */
+const agentNames = (_args: Args, context: RpcContext): Json =>
+  context.all("agents").map((row) => ({
+    id: row.id ?? null,
+    name: row.name ?? null,
+    kind: row.kind ?? null,
+    active: row.active ?? null,
+    profile_id: row.profile_id ?? null,
+  }));
+
+const EVENT_FIELDS = new Set([
+  "title",
+  "description_md",
+  "status",
+  "priority",
+  "deadline_at",
+  "assignee_id",
+  "assignee_type",
+  "parent_task_id",
+  "sort_order",
+]);
+
+/** `person_task_event`: a comment, or a line of history, in the name of whoever is signed in. */
+function personTaskEvent(args: Args, context: RpcContext): Json {
+  const { rules } = context;
+  const taskId = args.p_task_id ?? null;
+  if (rules === undefined || taskId === null || !rules.tasks("write").has(taskId)) {
+    throw forbidden("task not found");
+  }
+  if (rules.agentHolds(taskId)) {
+    throw forbidden("agent_holds_task: an agent is working on it or waiting for an answer");
+  }
+  const sent = args.p_payload;
+  const given: Readonly<Record<string, Json>> =
+    typeof sent === "object" && sent !== null && !Array.isArray(sent) ? sent : {};
+  const list = (name: string): Json[] => (Array.isArray(given[name]) ? given[name] : []);
+  let payload: Record<string, Json>;
+  switch (args.p_type) {
+    case "comment": {
+      const note = typeof given.note_md === "string" ? given.note_md.trim() : "";
+      if (note.length < 1 || note.length > 10_000) {
+        throw new StoreError(400, "22023", "a comment has 1 to 10000 characters");
+      }
+      payload = { note_md: note };
+      break;
+    }
+    case "created":
+      payload = {};
+      break;
+    case "update":
+      payload = {
+        fields: [...new Set(list("fields").map(String))]
+          .filter((name) => EVENT_FIELDS.has(name))
+          .sort(),
+      };
+      break;
+    // "deleted" and "restored" are written by the database when a task goes to the bin or comes back (`write.ts`).
+    default:
+      throw new StoreError(400, "22023", "event type not allowed");
+  }
+  // Written by the function, not by the person: nobody writes history directly.
+  insertRows(
+    context.sandbox(),
+    "task_events",
+    [
+      {
+        task_id: taskId,
+        type: args.p_type,
+        actor: rules.actor,
+        payload: { ...payload, via: "ui" },
+      },
+    ],
+    {},
+    context.now,
+    context.work,
+  );
+  rules.forget();
+  return null;
+}
+
+/**
+ * `person_new_contact`: the card, its addresses and its place in the project, with the caller's own
+ * rights, or nothing at all: an address that another card already has undoes the card too.
+ */
+function personNewContact(args: Args, context: RpcContext): Json {
+  const { rules, now, work } = context;
+  const sandbox = context.sandbox();
+  const add = (table: string, rows: readonly Record<string, Json>[]): readonly Row[] => {
+    const written = insertRows(sandbox, table, rows, {}, now, work, rules);
+    rules?.forget();
+    return written;
+  };
+  const texts = (value: Json | undefined): string[] =>
+    Array.isArray(value) ? value.map(String) : [];
+  const projectId = text(args, "p_project_id");
+  try {
+    return sandbox.atomically(() => {
+      const [contact] = add("contacts", [
+        {
+          name: text(args, "p_name"),
+          job_title: args.p_job_title ?? null,
+          phones: texts(args.p_phones),
+        },
+      ]);
+      const id = (contact?.id ?? null) as Json;
+      const emails = texts(args.p_emails);
+      if (emails.length > 0) {
+        add(
+          "contact_emails",
+          emails.map((email, index) => ({ email, contact_id: id, is_primary: index === 0 })),
+        );
+      }
+      const primary = args.p_is_primary === true;
+      if (primary) {
+        updateRows(
+          sandbox,
+          "project_contacts",
+          [parseFilter("project_id", `eq.${projectId}`), parseFilter("is_primary", "is.true")],
+          { is_primary: false },
+          now,
+          work,
+          rules,
+        );
+        rules?.forget();
+      }
+      add("project_contacts", [
+        { project_id: projectId, contact_id: id, role: args.p_role ?? null, is_primary: primary },
+      ]);
+      return id;
+    });
+  } finally {
+    // Whether it went through or was undone, what the rules worked out on the way no longer holds.
+    rules?.forget();
+  }
+}
+
 const HANDLERS: Readonly<Record<SupportedRpc, (args: Args, context: RpcContext) => Json>> = {
+  agent_names: agentNames,
+  // The owner may write every task; `may_write_task` asks only for the others.
+  may_write_task: (args, { rules }) => rules?.mayWriteTask(args.p_task_id ?? null) ?? true,
+  // Nothing for the owner, who needs no grant.
+  my_access: (_args, { rules }) => (rules?.access() ?? []) as Json,
+  person_new_contact: personNewContact,
+  person_task_event: personTaskEvent,
   atlas_call_voice_stopped: () => false,
   decide_approval: decideApproval,
   // Not a password: the fake mail server (`../imap.ts`) takes any, and no real one is reachable.

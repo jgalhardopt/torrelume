@@ -11,6 +11,8 @@
  * Deleting keeps the people, without an organisation (D6). Every change ends in `router.refresh()`.
  */
 import { tr } from "@/i18n/crm";
+import { useViewer } from "@/components/people/viewer-context";
+import { strongest } from "@/lib/people/viewer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -52,6 +54,9 @@ export function OrganizationDetailView({
   readonly organization: OrganizationDetail;
 }) {
   const id = useId();
+  const viewer = useViewer();
+  const owner = viewer.role === "owner";
+  const mayWrite = strongest(viewer, "clients") === "write";
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,17 +155,19 @@ export function OrganizationDetailView({
             <SectionLabel id={`${id}-people`}>
               {tr("People ({count})", { count: org.people.length })}
             </SectionLabel>
-            <button
-              type="button"
-              className={open === "person" ? BUTTON_QUIET : BUTTON_PRIMARY}
-              aria-expanded={open === "person"}
-              onClick={() => {
-                setError(null);
-                setOpen((current) => (current === "person" ? null : "person"));
-              }}
-            >
-              {open === "person" ? tr("Cancel") : tr("New person")}
-            </button>
+            {owner ? (
+              <button
+                type="button"
+                className={open === "person" ? BUTTON_QUIET : BUTTON_PRIMARY}
+                aria-expanded={open === "person"}
+                onClick={() => {
+                  setError(null);
+                  setOpen((current) => (current === "person" ? null : "person"));
+                }}
+              >
+                {open === "person" ? tr("Cancel") : tr("New person")}
+              </button>
+            ) : null}
           </div>
           {open === "person" ? (
             <ContactForm
@@ -247,51 +254,55 @@ export function OrganizationDetailView({
                 {org.domains.map((name) => (
                   <li key={name} className="flex items-center justify-between gap-2 py-1">
                     <span className="text-text text-sm">{name}</span>
-                    <button
-                      type="button"
-                      className={ROW_ACTION}
-                      disabled={busy}
-                      aria-label={tr("Remove {name}", { name })}
-                      onClick={() =>
-                        void run(
-                          () => removeOrganizationDomain(org.id, name),
-                          undefined,
-                          setDomainError,
-                        )
-                      }
-                    >
-                      {tr("Remove")}
-                    </button>
+                    {owner ? (
+                      <button
+                        type="button"
+                        className={ROW_ACTION}
+                        disabled={busy}
+                        aria-label={tr("Remove {name}", { name })}
+                        onClick={() =>
+                          void run(
+                            () => removeOrganizationDomain(org.id, name),
+                            undefined,
+                            setDomainError,
+                          )
+                        }
+                      >
+                        {tr("Remove")}
+                      </button>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             ) : null}
-            <form
-              aria-label={tr("Add domain")}
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (domain.trim().length === 0) return;
-                void run(
-                  () => addOrganizationDomain(org.id, domain),
-                  () => setDomain(""),
-                  setDomainError,
-                );
-              }}
-            >
-              <input
-                className={cx(FIELD, "min-w-0 flex-1")}
-                aria-label={tr("Domain")}
-                placeholder={tr("example.com")}
-                inputMode="url"
-                autoComplete="off"
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-              />
-              <button type="submit" className={BUTTON} disabled={busy}>
-                {tr("Add", undefined, "join")}
-              </button>
-            </form>
+            {owner ? (
+              <form
+                aria-label={tr("Add domain")}
+                className="flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (domain.trim().length === 0) return;
+                  void run(
+                    () => addOrganizationDomain(org.id, domain),
+                    () => setDomain(""),
+                    setDomainError,
+                  );
+                }}
+              >
+                <input
+                  className={cx(FIELD, "min-w-0 flex-1")}
+                  aria-label={tr("Domain")}
+                  placeholder={tr("example.com")}
+                  inputMode="url"
+                  autoComplete="off"
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                />
+                <button type="submit" className={BUTTON} disabled={busy}>
+                  {tr("Add", undefined, "join")}
+                </button>
+              </form>
+            ) : null}
             {domainError === null ? null : (
               <p role="alert" className="text-danger text-sm">
                 {domainError}
@@ -302,7 +313,7 @@ export function OrganizationDetailView({
           <section aria-labelledby={`${id}-details`} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <SectionLabel id={`${id}-details`}>{tr("Details")}</SectionLabel>
-              {open === "details" ? null : (
+              {open === "details" || !mayWrite ? null : (
                 <button
                   type="button"
                   className={ROW_ACTION}
@@ -353,24 +364,28 @@ export function OrganizationDetailView({
             )}
           </section>
 
-          <section aria-label={tr("Archive or delete")} className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={BUTTON}
-              disabled={busy}
-              onClick={() => void run(() => setOrganizationArchived(org.id, !archived))}
-            >
-              {archived ? tr("Reactivate") : tr("Archive")}
-            </button>
-            <button type="button" className={BUTTON} disabled={busy} onClick={remove}>
-              {tr("Delete organization")}
-            </button>
-          </section>
-          <p className="text-text-muted text-xs">
-            {tr(
-              "Deleting removes the organization and its domains; the people stay, without an organization.",
-            )}
-          </p>
+          {owner ? (
+            <>
+              <section aria-label={tr("Archive or delete")} className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={busy}
+                  onClick={() => void run(() => setOrganizationArchived(org.id, !archived))}
+                >
+                  {archived ? tr("Reactivate") : tr("Archive")}
+                </button>
+                <button type="button" className={BUTTON} disabled={busy} onClick={remove}>
+                  {tr("Delete organization")}
+                </button>
+              </section>
+              <p className="text-text-muted text-xs">
+                {tr(
+                  "Deleting removes the organization and its domains; the people stay, without an organization.",
+                )}
+              </p>
+            </>
+          ) : null}
         </aside>
       </div>
     </div>

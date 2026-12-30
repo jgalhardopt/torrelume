@@ -9,6 +9,7 @@ import {
   bounceNextPath,
   decideRoute,
   isAdminEmail,
+  isMemberPath,
   isOtpSessionFresh,
   isPublicPath,
   OTP_COOKIE_NAME,
@@ -87,7 +88,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // itself is the real authentication. Public paths (the login page included) never need it.
   if (
     user !== null &&
-    user.isAdmin &&
+    (user.isAdmin || isMemberPath(pathname)) &&
     !isPublicPath(pathname) &&
     !isOtpSessionFresh(request.cookies.get(OTP_COOKIE_NAME)?.value, Date.now())
   ) {

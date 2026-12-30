@@ -1,6 +1,9 @@
 {
   " on {date}": " de {date}",
   " tomorrow": " de amanhã",
+  "canceled": "cancelado",
+  "Event": "Evento",
+  "The events of your projects.": "Os eventos dos teus projetos.",
   "‹ Previous": "‹ Anterior",
   "“{title}” leaves the calendar, and the cancellation is emailed so that it leaves your own calendar too.": "«{title}» sai da agenda, e o cancelamento segue por email para sair também do teu calendário.",
   "“{title}” leaves the calendar.": "«{title}» sai da agenda.",

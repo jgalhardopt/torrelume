@@ -22,7 +22,7 @@ import { uuidSchema } from "@/lib/contracts/common";
 import type { Tables } from "@/lib/db/types";
 import { MAX_PROJECT_REPOS, parseProjectRepoUrl, type ProjectRepoRef } from "@/lib/repos/github";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
 import { dbErrorMessage } from "@/lib/db/error-message";
 
@@ -77,8 +77,7 @@ const refuse = (code: ActionErrorCode, message: string, details?: unknown) =>
 
 /** Ordered by `ordinal`: 1 (primary) first, which is the order the panel renders. */
 export async function listProjectRepos(projectId: string): Promise<ListProjectReposResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return refuse("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return refuse("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(projectId);
   if (!parsedId.success) return refuse("validation_failed", tr("Invalid project."));

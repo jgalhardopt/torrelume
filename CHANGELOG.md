@@ -6,10 +6,43 @@ they are listed here with what to do.
 
 ## [Unreleased]
 
+## [0.2.0]
+
+Other people can work in an install. With one owner and nobody else, the app works as before and needs nothing new.
+
+### Added
+
+- **People** (Settings → People): let somebody in by name and e-mail address. They sign in with a code of their own and see
+  nothing until you give access. Access is per project, or for all projects, and per part of a project: work, documents,
+  clients and money, each closed, read or write. Departments carry access too, and four roles fill a grant in.
+- **Money** on every project: the agreed value, and lines of income and cost that are planned, invoiced or paid. Only the
+  owner and the people who were given Money read it. A note can be filed under Money.
+- Ending somebody's access signs them out everywhere at once and keeps what they wrote. When the same address is let in
+  again, the app asks whether it is the same person.
+- The assistant can answer questions about Money once you switch that on, with the rights of the person it is answering.
+- A task whose words somebody other than the owner wrote is marked for agents (`colleague_text` in the Agent API and over
+  MCP) and is not handed to a worker until the owner accepts the text.
+- The demo has four invented colleagues, and "See as" shows the app as each of them gets it.
+
 ### Changed
 
+- Sign-in codes and the pauses between them are counted per address. The people you let in share a number of codes an hour
+  (18); the owner's are apart from it.
+- Postgres keeps no samples of the columns in `public` any more (`set statistics 0`): its row estimates could give away
+  pieces of rows that the asker may not read. Measured on 20,000 tasks, a query takes at most 1.5 ms longer. If you add a
+  column of your own, or an index over an expression, give it the same setting; a test fails without it.
+- A file is stored and served by what it is, not by what its link says: SVG, HTML and XML are kept as plain text and are
+  saved, not opened in the browser.
 - The mandate templates for laptop sessions and Claude Code in CI name Claude Opus 5.6 and Claude Sonnet 5.6. Templates
   you edited and mandates you already made stay as they are.
+
+### When you update
+
+- Make a backup, then update as usual ([self-hosting](docs/self-hosting.md#update)). The Docker stack applies the seven new
+  migrations and runs the hardening script after them. If you run that script by hand, run this version's right after the
+  migrations: an older copy takes away functions that the new rules call, and every read then fails until you do.
+- Before you let anybody in, read [what it does not protect against](SECURITY.md#with-other-people-in-the-app). Codes need 8
+  digits, and a gateway that is not the stack's own has to close what `docker/Caddyfile` closes.
 
 ## [0.1.1]
 

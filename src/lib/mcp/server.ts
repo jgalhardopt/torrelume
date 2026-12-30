@@ -31,6 +31,7 @@ import type { z } from "zod";
 import { hashApiKey } from "@/lib/crypto/hash";
 import { isApiKeyFormat, parseBearerToken } from "@/lib/crypto/tokens";
 import type { Json } from "@/lib/db/types";
+import { namesShownAmount } from "@/lib/money/amounts";
 import { retryAfterSeconds, type RateLimiter } from "@/lib/ratelimit";
 import { clientIp } from "@/lib/security/client-ip";
 import { readCappedBody } from "@/lib/security/read-body";
@@ -243,6 +244,8 @@ const REASON_MESSAGES: Record<string, string> = {
   parent_is_hitl: interpolate("A task waiting on {owner} (HITL) cannot have sub-tasks."),
   external_ref_taken: "That external_ref is on a task of somebody else; use your own reference.",
   invalid_input: "The arguments do not match the tool's input schema.",
+  amount_outside_money:
+    "This text contains an amount from a project's Money, and people without that right may read it. Leave the figure out.",
   mandate_paused: "This mandate is paused.",
   mandate_expired: "This mandate has expired.",
   mandate_revoked: "This mandate is revoked.",
@@ -839,6 +842,23 @@ async function callTool(
 
   let raw: unknown;
   try {
+    // An agent that was told a project's money repeats none of it here: people without that right read
+    // what these tools write. The Agent API has the same check (`refuseShownAmounts`).
+    if (
+      !tool.annotations.readOnlyHint &&
+      namesShownAmount(validated.data, await deps.rpc.shownAmounts(session.agentId))
+    ) {
+      const audited = await auditRefusal(deps, {
+        ...refusalBase,
+        action: tool.action,
+        reason: "amount_outside_money",
+        projectId: projectHint,
+        resource: projectHint === null ? null : `project:${projectHint}`,
+        metadata: { tool: tool.name },
+      });
+      if (!audited) return rpcError(id, RPC_ERROR.internalError, "Internal error");
+      return toolResult(log, "amount_outside_money", toolRefusal("amount_outside_money"), id);
+    }
     raw = await tool.run(validated.data, {
       rpc: deps.rpc,
       keyHash,

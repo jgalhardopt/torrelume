@@ -75,6 +75,7 @@ export function toTaskSummary(task: AgentTaskRow, context: SummaryContext): Task
           : null,
     project: project === null ? null : toProjectRef(project),
     external_ref: task.external_ref,
+    colleague_text: task.edited_by !== null,
     updated_at: task.updated_at,
   };
 }

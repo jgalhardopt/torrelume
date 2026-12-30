@@ -43,7 +43,13 @@ export type ReadbackResult =
     }
   | {
       readonly ok: false;
-      readonly code: "not_found" | "conflict" | "too_long" | "command_too_long" | "brief_too_long";
+      readonly code:
+        | "not_found"
+        | "conflict"
+        | "too_long"
+        | "command_too_long"
+        | "brief_too_long"
+        | "colleague_text";
     };
 
 /**
@@ -281,6 +287,8 @@ export async function buildReadback(
       const task = await ctx.store.lookups.task(a.tarefa_id);
       if (task === null) return NOT_FOUND;
       if (!(await ctx.store.lookups.agentExists(a.agente))) return NOT_FOUND;
+      // The hand-off itself refuses it (`delegateToHermes`); said before the owner is asked to confirm.
+      if (task.colleague === true) return { ok: false, code: "colleague_text" };
       const brief = a.instrucoes ? null : workerBrief(task);
       const tail = a.instrucoes
         ? tr(", with the instructions {instrucoes}", { instrucoes: quote(a.instrucoes) })

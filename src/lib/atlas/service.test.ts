@@ -16,9 +16,11 @@ import { ATLAS_TRIAGED_EVENT } from "./repository";
 import {
   ALERTS_PER_HOUR,
   ALERTS_PER_QUIET_PERIOD,
+  COLLEAGUE_ALERTS_PER_HOUR,
   handleMonitor,
   LLM_UNAVAILABLE_MODEL,
   TRIAGE_LIMIT_MODEL,
+  TRIAGE_PER_COLLEAGUE,
   type MonitorDeps,
 } from "./service";
 
@@ -44,6 +46,8 @@ function taskRecord(overrides: Partial<TaskRecord> = {}): TaskRecord {
     assignee_type: "admin",
     assignee_id: null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     origin: "hermes",
     source: "hermes:dev",
     external_ref: "kanban-42",
@@ -658,6 +662,31 @@ describe("handleMonitor — how often and through what it may interrupt", () => 
       model: TRIAGE_LIMIT_MODEL,
       summary: "Limite diário de triagem atingido; tarefa marcada para revisão.",
     });
+  });
+
+  const COLLEAGUE = "99999999-9999-4999-8999-999999999999";
+
+  it("never hands a colleague's words to the assistant: the owner gets a plain message", async () => {
+    const h = harness();
+    const outcome = await deliver(h, 1, { edited_by: COLLEAGUE });
+    expect(outcome.body).toMatchObject({ notified: true, channel: "telegram-direct" });
+    expect(calledUrls(h.fetchMock).some((url) => url.includes("hermes"))).toBe(false);
+  });
+
+  it("leaves the model and the alerts to others when one colleague marks everything urgent", async () => {
+    const h = harness();
+    const outcomes = [];
+    for (let n = 0; n < 60; n += 1) outcomes.push(await deliver(h, n, { edited_by: COLLEAGUE }));
+    expect(h.triageMock).toHaveBeenCalledTimes(TRIAGE_PER_COLLEAGUE.limit);
+    expect(sent(outcomes)).toBe(COLLEAGUE_ALERTS_PER_HOUR.limit);
+    expect((await deliver(h, 99)).body).toMatchObject({ verdict: "critical", notified: true });
+  });
+
+  it("keeps a model call and an alert for an agent's question when anybody marks everything urgent", async () => {
+    const h = harness();
+    for (let n = 0; n < 260; n += 1) await deliver(h, n, { is_ai_blocker: false });
+    expect(h.triageMock).toHaveBeenCalledTimes(150);
+    expect((await deliver(h, 999)).body).toMatchObject({ verdict: "critical", notified: true });
   });
 
   it("starts no agent turn from an alert unless ATLAS_ALERT_CHANNEL=hermes", async () => {

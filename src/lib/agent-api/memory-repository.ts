@@ -79,6 +79,8 @@ export function makeAgentTask(overrides: Partial<AgentTaskRow> = {}): AgentTaskR
     assignee_type: "unassigned",
     assignee_id: null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     origin: "webhook",
     source: null,
     external_ref: null,
@@ -165,6 +167,7 @@ function makeNotification(
     summary: "resumo",
     action: null,
     created_at: EPOCH,
+    task: null,
     notified_at: null,
     channel: null,
     ...overrides,
@@ -348,13 +351,14 @@ export function createMemoryAgentRepository(seed: MemorySeed = {}): MemoryAgentR
             (notification.verdict === "notify" || notification.channel === "briefing") &&
             notification.notified_at === null,
         )
-        .map(({ id, task_id, verdict, summary, action, created_at }) => ({
+        .map(({ id, task_id, verdict, summary, action, created_at, task }) => ({
           id,
           task_id,
           verdict,
           summary,
           action,
           created_at,
+          task,
         }));
     },
 

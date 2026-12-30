@@ -55,12 +55,18 @@ export interface FeedAgent {
   readonly slug: string;
   readonly name: string;
   readonly hermes_profile: string | null;
+  /** The person behind a `person:<profile id>` actor. */
+  readonly profile_id?: string | null;
 }
 
-/** The agents-table name behind an `agent:<slug>` / `hermes:<profile>` actor, if any. */
+/** The agents-table name behind an `agent:<slug>`, `hermes:<profile>` or `person:<id>` actor, if any. */
 export function agentNameFor(actor: string, agents: readonly FeedAgent[]): string | null {
   const value = actor.trim();
   const lower = value.toLowerCase();
+  if (lower.startsWith("person:")) {
+    const profile = value.slice(7);
+    return agents.find((agent) => agent.profile_id === profile)?.name ?? null;
+  }
   if (lower.startsWith("agent:")) {
     const slug = value.slice(6).trim();
     return agents.find((agent) => agent.slug === slug)?.name ?? null;

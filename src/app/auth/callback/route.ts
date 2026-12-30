@@ -56,6 +56,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (tokenHash !== null && tokenHash.length > 0 && isEmailOtpType(type)) {
       const signed = isSignedTicket(tokenHash, searchParams.get("sig"));
       if (!signed && !mayTryLink(request)) return failure;
+      // Nor does it replace somebody who is signed in: a colleague could send a link to their own account,
+      // and read what is written there by mistake.
+      if (!signed && (await supabase.auth.getUser()).data.user !== null) {
+        return NextResponse.redirect(new URL("/", origin));
+      }
       const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
       if (error !== null) return failure;
       // A link made on the server proves as much as a code typed from the inbox. Any other link still

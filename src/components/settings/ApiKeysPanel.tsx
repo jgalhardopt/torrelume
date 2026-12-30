@@ -1,5 +1,5 @@
 import { tr } from "@/i18n/pages";
-import type { ApiKeyRow } from "@/app/(admin)/settings/data";
+import type { ApiKeyRow } from "@/app/(app)/(admin)/settings/data";
 import { MetaText, StatusPill } from "@/components/ui";
 import {
   API_KEY_KIND_LABEL,

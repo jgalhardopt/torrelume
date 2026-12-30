@@ -13,7 +13,7 @@ const fetchEnvelope = vi.fn();
 const locateMessage = vi.fn();
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/mail/accounts", () => ({ loadMailCredentials }));
 vi.mock("@/lib/mail/envelope", () => ({ fetchEnvelope }));

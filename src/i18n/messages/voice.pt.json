@@ -15,6 +15,7 @@
   ", with the text of the task: {text}": ", com o texto da tarefa: {text}",
   "(no answer)": "(sem resposta)",
   "(none)": "(nenhuma)",
+  "A colleague wrote this task or changed its text. No agent starts on it until {owner} has read it and accepted the text in the app.": "Um colega escreveu esta tarefa ou mudou-lhe o texto. Nenhum agente lhe pega sem que {owner} a leia e aceite o texto na app.",
   "{city} time, no time zone, e.g. 2026-12-12T10:30": "hora de {city}, sem fuso, ex. 2026-12-12T10:30",
   "{inicio} until {fim}": "{inicio} até {fim}",
   "{minutes} minutes": "{minutes} minutos",

@@ -37,7 +37,7 @@ export function serviceClient() {
   });
 }
 
-async function signInAsAdmin(page: Page): Promise<void> {
+export async function signInAsAdmin(page: Page): Promise<void> {
   if (!authEnvReady) throw new Error(AUTH_SKIP_REASON);
 
   const supabase = serviceClient();

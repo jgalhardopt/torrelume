@@ -174,6 +174,22 @@ describe("GET /api/agent/tasks", () => {
     expect(body.tasks[1]?.assignee).toBe("hermes-builder");
   });
 
+  it("says in every answer which tasks carry a colleague's words, and not whose", async () => {
+    const colleague = "99999999-9999-4999-8999-999999999999";
+    Object.assign(taskRow(URGENT_ID), { edited_by: colleague });
+    const list = await handleListTasks(deps(), get("/api/agent/tasks"));
+    const marked = (tasks: readonly { id: string; colleague_text: boolean }[]) =>
+      tasks.filter((task) => task.colleague_text).map((task) => task.id);
+    expect(marked(agentTaskListResponseSchema.parse(list.body).tasks)).toEqual([URGENT_ID]);
+
+    const one = await handleGetTask(deps(), get(`/api/agent/tasks/${URGENT_ID}`), URGENT_ID);
+    expect(agentTaskDetailResponseSchema.parse(one.body).task.colleague_text).toBe(true);
+
+    for (const { body } of [list, one]) {
+      expect(JSON.stringify(body)).not.toContain(colleague);
+    }
+  });
+
   it("filters by project slug, assignee and hitl", async () => {
     const outcome = await handleListTasks(
       deps(),

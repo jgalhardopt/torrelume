@@ -37,6 +37,9 @@
  */
 import { ownerLabel } from "@/i18n/config";
 import { tr } from "@/i18n/work";
+import { ClosedPart } from "@/components/people/ClosedPart";
+import { useViewer } from "@/components/people/viewer-context";
+import { accessTo, mayChangeTask } from "@/lib/people/viewer";
 import {
   createContext,
   memo,
@@ -183,9 +186,10 @@ function SelectAllCell() {
 
 function SelectCell({ task }: { readonly task: TaskRow }) {
   const { selected, toggle } = useSelection();
+  const viewer = useViewer();
 
   // An archived task has no files left to share, so it has no checkbox either.
-  if (task.archived_at !== null) return null;
+  if (task.archived_at !== null || !mayChangeTask(viewer, task)) return null;
 
   return (
     // The row itself opens the slide-over; a click anywhere in the hit area must not do both.
@@ -208,7 +212,8 @@ function SelectCell({ task }: { readonly task: TaskRow }) {
 function CompleteCell({ task }: { readonly task: TaskRow }) {
   // The round completion toggle trails the row. An archived row gets none:
   // its status is settled work (ADR-0008).
-  if (task.archived_at !== null) return null;
+  const viewer = useViewer();
+  if (task.archived_at !== null || !mayChangeTask(viewer, task)) return null;
 
   return (
     // A click on the label's padding toggles the circle; it must not also open the task.
@@ -296,7 +301,7 @@ function NoValue({ label }: { readonly label: string }) {
 
 /** Who created the task (owner, an agent, Atlas, a guest, an integration). */
 function CreatorCell({ task }: { readonly task: TaskRow }) {
-  const creator = taskCreator(task);
+  const creator = taskCreator(task, useViewer().names);
   const sentence =
     creator.kind === "agent"
       ? tr("Created by agent {label}", { label: creator.label })
@@ -304,7 +309,7 @@ function CreatorCell({ task }: { readonly task: TaskRow }) {
         ? tr("Created by integration {label}", { label: creator.label })
         : tr("Created by {value}", {
             value:
-              creator.kind === "owner" || creator.kind === "atlas"
+              creator.kind === "owner" || creator.kind === "person" || creator.kind === "atlas"
                 ? creator.label
                 : CREATOR_KIND_LABEL[creator.kind],
           });
@@ -491,6 +496,8 @@ export type MasterListProps = {
 };
 
 export function MasterList({ snapshot, agents = NO_AGENTS, onSelectionChange }: MasterListProps) {
+  const viewer = useViewer();
+  const owner = viewer.role === "owner";
   const searchParams = useSearchParams();
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
   const now = useCanvasClockSource();
@@ -623,7 +630,11 @@ export function MasterList({ snapshot, agents = NO_AGENTS, onSelectionChange }: 
     [sourceTasks, filters.sortMode, projectNames, agentNames, tagsFor, boardsFor],
   );
 
-  const data = useMemo(() => rows.filter((row) => matchesFilters(row, filters)), [rows, filters]);
+  const me = viewer.role === "member" ? viewer.id : null;
+  const data = useMemo(
+    () => rows.filter((row) => matchesFilters(row, filters, me)),
+    [rows, filters, me],
+  );
 
   /* ------------------------------------------------------------- selection */
 
@@ -641,8 +652,11 @@ export function MasterList({ snapshot, agents = NO_AGENTS, onSelectionChange }: 
 
   // "Selecionar todas" must not tick rows that have no checkbox.
   const visibleIds = useMemo(
-    () => data.filter((row) => row.task.archived_at === null).map((row) => row.task.id),
-    [data],
+    () =>
+      data
+        .filter((row) => row.task.archived_at === null && mayChangeTask(viewer, row.task))
+        .map((row) => row.task.id),
+    [data, viewer],
   );
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => liveSelected.has(id));
   const someSelected = liveSelected.size > 0;
@@ -832,6 +846,13 @@ export function MasterList({ snapshot, agents = NO_AGENTS, onSelectionChange }: 
     }
     if (data.length > 0) return null;
     if (rows.length > 0) {
+      if (filters.projectId !== null && accessTo(viewer, filters.projectId).work === "none") {
+        return (
+          <div className="p-6">
+            <ClosedPart part="work" />
+          </div>
+        );
+      }
       return (
         <EmptyState
           data-testid="master-list-empty"
@@ -864,9 +885,13 @@ export function MasterList({ snapshot, agents = NO_AGENTS, onSelectionChange }: 
       <EmptyState
         data-testid="master-list-empty"
         title={tr("No tasks yet")}
-        description={tr(
-          "Create a project on the canvas and add tasks to it, or write one in Triage, at the top. Tasks opened by agents also show up here.",
-        )}
+        description={
+          owner
+            ? tr(
+                "Create a project on the canvas and add tasks to it, or write one in Triage, at the top. Tasks opened by agents also show up here.",
+              )
+            : tr("The tasks of your projects show up here.")
+        }
         action={
           <button type="button" className={BUTTON_PRIMARY} onClick={openCanvas}>
             {tr("Go to canvas")}
@@ -966,7 +991,9 @@ export function MasterList({ snapshot, agents = NO_AGENTS, onSelectionChange }: 
               count={liveSelected.size}
               actions={
                 <>
-                  <ShareButton scope="task_list" taskIds={selectedIds} className={BUTTON} />
+                  {owner ? (
+                    <ShareButton scope="task_list" taskIds={selectedIds} className={BUTTON} />
+                  ) : null}
                   <BulkActions ids={selectedIds} onDone={clearSelection} />
                 </>
               }

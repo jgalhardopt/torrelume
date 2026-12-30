@@ -8,7 +8,7 @@ const createServiceClient = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient }));
 
-const { getGraph } = await import("./loaders");
+const { getAgents, getGraph } = await import("./loaders");
 const { boardId, makeBoard, makeProject, makeTask, projectId, taskId } = await import("./fixtures");
 
 const A = projectId(1);
@@ -261,5 +261,29 @@ describe("getGraph — more tasks than one answer holds", () => {
     expect(snapshot.tasks[0]?.id).toBe(taskId(1));
     expect(snapshot.tasks.at(-1)?.title).toBe("newest");
     expect(snapshot.stats[A]?.pending_count).toBe(1101);
+  });
+});
+
+describe("getAgents", () => {
+  it("reads the table for the owner, and asks the database for names for another person", async () => {
+    const row = { id: "a", name: "Atlas", slug: "atlas", kind: "orchestrator" };
+    const from = mockReads({ agents: [row] });
+    expect(await getAgents({ role: "owner" })).toEqual([row]);
+    expect(from).toHaveBeenCalledWith("agents");
+
+    const rpc = vi.fn(async () => ({
+      data: [
+        { id: "r", name: "Rui", kind: "human", active: true, profile_id: "x" },
+        { id: "g", name: "Gone", kind: "human", active: false, profile_id: null },
+        { id: "a", name: "Ana", kind: "human", active: true, profile_id: "y" },
+      ],
+      error: null,
+    }));
+    createClient.mockResolvedValue({ rpc });
+    expect(await getAgents({ role: "member" })).toEqual([
+      { id: "a", name: "Ana", slug: "Ana", kind: "human" },
+      { id: "r", name: "Rui", slug: "Rui", kind: "human" },
+    ]);
+    expect(rpc).toHaveBeenCalledWith("agent_names");
   });
 });

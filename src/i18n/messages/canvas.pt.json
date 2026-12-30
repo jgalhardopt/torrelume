@@ -1,9 +1,11 @@
 {
+  "You have no projects yet. {owner} decides which ones you can open.": "Ainda não tens projetos. {owner} decide quais podes abrir.",
   "{count} projects are off screen": "{count} projetos ficam fora do ecrã",
   "{done_count} done": "{done_count} feitas",
   "{head}: drag the canvas or press View all again.": "{head}: arrasta o canvas ou carrega outra vez em Ver tudo.",
   "{head}: drag the canvas to see it.": "{head}: arrasta o canvas para o ver.",
   "{head}: drag the canvas to see them.": "{head}: arrasta o canvas para os ver.",
+  "{name}: you do not have access to its tasks": "{name}: não tens acesso às tarefas",
   "{name}: {pending_count} pending tasks, {hitl_count} waiting for a reply": "{name}: {pending_count} tarefas pendentes, {hitl_count} a aguardar resposta",
   "{name}: 1 pending task, {hitl_count} waiting for a reply": "{name}: 1 tarefa pendente, {hitl_count} a aguardar resposta",
   "{pending_count} open": "{pending_count} abertas",
@@ -177,5 +179,8 @@
   "WebP up to 1600 px, max. 10 MB": "WebP até 1600 px, máx. 10 MB",
   "You do not have permission for this. Sign in again.": "Sem permissão para esta operação. Inicia sessão outra vez.",
   "Zoom in": "Aumentar",
-  "Zoom out": "Reduzir"
+  "Zoom out": "Reduzir",
+  "An agent is working on this task or waiting for an answer. Wait until it is done.": "Um agente está a trabalhar nesta tarefa ou à espera de uma resposta. Espera até ele acabar.",
+  "You cannot give the task to this person or agent.": "Não podes dar a tarefa a esta pessoa ou agente.",
+  "Your access does not allow this change.": "O teu acesso não permite esta alteração."
 }

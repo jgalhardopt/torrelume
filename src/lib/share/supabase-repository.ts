@@ -144,6 +144,7 @@ export function createSupabaseShareRepository(client: SupabaseClient<Database>):
             .from("project_notes")
             .select("*")
             .eq("project_id", projectId)
+            .eq("is_money", false)
             .order("created_at", { ascending: false })
             .limit(limit),
         ) ?? []
@@ -158,7 +159,14 @@ export function createSupabaseShareRepository(client: SupabaseClient<Database>):
     },
 
     async getProjectNote(id): Promise<ProjectNote | null> {
-      return unwrap(await client.from("project_notes").select("*").eq("id", id).maybeSingle());
+      return unwrap(
+        await client
+          .from("project_notes")
+          .select("*")
+          .eq("id", id)
+          .eq("is_money", false)
+          .maybeSingle(),
+      );
     },
 
     async updateProjectNote(id, patch: ProjectNotePatch): Promise<ProjectNote> {

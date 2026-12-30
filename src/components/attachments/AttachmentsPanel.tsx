@@ -22,6 +22,8 @@
  * the same neutral glyph instead.
  */
 import { tr } from "@/i18n/work";
+import { useViewer } from "@/components/people/viewer-context";
+import { makerOf } from "@/lib/people/viewer";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   addUrlAttachment,
@@ -40,6 +42,7 @@ import {
   hostnameOf,
   isAllowedAttachmentMime,
   isImageMime,
+  storedMime,
 } from "@/lib/attachments";
 import {
   BUTTON,
@@ -59,6 +62,8 @@ import { Lightbox, type LightboxImage } from "./Lightbox";
 
 export type AttachmentsPanelProps = {
   readonly taskId: string;
+  /** Whether files and links may be added; removing also depends on whose they are. */
+  readonly mayAdd?: boolean;
 };
 
 type SignedPair = { readonly url: string | null; readonly thumbUrl: string | null };
@@ -82,7 +87,8 @@ const messageOf = (cause: unknown): string => {
   return tr("Could not upload the attachment.");
 };
 
-export function AttachmentsPanel({ taskId }: AttachmentsPanelProps) {
+export function AttachmentsPanel({ taskId, mayAdd = true }: AttachmentsPanelProps) {
+  const maker = makerOf(useViewer());
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -207,7 +213,7 @@ export function AttachmentsPanel({ taskId }: AttachmentsPanelProps) {
             signedUrl: targets.signedUrl,
           },
           blob,
-          { contentType: mime },
+          { contentType: storedMime(mime) },
         );
 
         if (
@@ -223,7 +229,7 @@ export function AttachmentsPanel({ taskId }: AttachmentsPanelProps) {
               signedUrl: targets.thumbSignedUrl ?? "",
             },
             variants.thumb.blob,
-            { contentType: variants.thumb.mime },
+            { contentType: storedMime(variants.thumb.mime) },
           );
         }
 
@@ -323,8 +329,9 @@ export function AttachmentsPanel({ taskId }: AttachmentsPanelProps) {
     [images, signed],
   );
 
+  // Another person removes only the files they added (a file is removed for good).
   const removeButton = (row: AttachmentRow) =>
-    confirming === row.id ? (
+    !mayAdd || (maker !== null && row.created_by !== maker) ? null : confirming === row.id ? (
       <span className="flex items-center gap-1">
         <button
           type="button"
@@ -390,9 +397,11 @@ export function AttachmentsPanel({ taskId }: AttachmentsPanelProps) {
 
       {attachments.length === 0 && !busy && !listFailed ? (
         <p className="text-text-muted text-sm">
-          {tr(
-            "No attachments yet. Images, files and links for this task show up here; add the first one below.",
-          )}
+          {mayAdd
+            ? tr(
+                "No attachments yet. Images, files and links for this task show up here; add the first one below.",
+              )
+            : tr("No attachments.")}
         </p>
       ) : null}
 
@@ -494,67 +503,71 @@ export function AttachmentsPanel({ taskId }: AttachmentsPanelProps) {
 
       {/* --------------------------------------------------------- add */}
 
-      <label
-        htmlFor={inputId}
-        data-testid="attachment-dropzone"
-        data-dragging={dragging ? "true" : undefined}
-        onDragOver={(event) => {
-          if (busy) return;
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          if (busy) return;
-          const files = Array.from(event.dataTransfer?.files ?? []);
-          if (files.length > 0) void handleFiles(files);
-        }}
-        className={`rounded-control control flex cursor-pointer items-center justify-center border border-dashed px-3 py-3 text-center text-xs leading-relaxed transition-colors ${
-          dragging
-            ? "border-teal bg-teal/10 text-teal"
-            : "border-border text-text-muted hover:border-teal/60"
-        }`}
-      >
-        {tr("Drag files or choose them. Images ≤ 1600 px, max 10 MB.")}
-      </label>
+      {mayAdd ? (
+        <>
+          <label
+            htmlFor={inputId}
+            data-testid="attachment-dropzone"
+            data-dragging={dragging ? "true" : undefined}
+            onDragOver={(event) => {
+              if (busy) return;
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              if (busy) return;
+              const files = Array.from(event.dataTransfer?.files ?? []);
+              if (files.length > 0) void handleFiles(files);
+            }}
+            className={`rounded-control control flex cursor-pointer items-center justify-center border border-dashed px-3 py-3 text-center text-xs leading-relaxed transition-colors ${
+              dragging
+                ? "border-teal bg-teal/10 text-teal"
+                : "border-border text-text-muted hover:border-teal/60"
+            }`}
+          >
+            {tr("Drag files or choose them. Images ≤ 1600 px, max 10 MB.")}
+          </label>
 
-      <input
-        id={inputId}
-        ref={inputRef}
-        type="file"
-        multiple
-        className="sr-only"
-        aria-label={tr("Attachment files")}
-        disabled={busy}
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          if (files.length > 0) void handleFiles(files);
-        }}
-      />
+          <input
+            id={inputId}
+            ref={inputRef}
+            type="file"
+            multiple
+            className="sr-only"
+            aria-label={tr("Attachment files")}
+            disabled={busy}
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (files.length > 0) void handleFiles(files);
+            }}
+          />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={busy}
-          data-testid="attachment-choose"
-          onClick={() => inputRef.current?.click()}
-        >
-          {tr("Choose file")}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
-          aria-expanded={adding}
-          disabled={busy}
-          onClick={() => setAdding((open) => !open)}
-        >
-          {adding ? tr("Cancel") : tr("Add URL")}
-        </button>
-      </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={busy}
+              data-testid="attachment-choose"
+              onClick={() => inputRef.current?.click()}
+            >
+              {tr("Choose file")}
+            </button>
+            <button
+              type="button"
+              className={BUTTON}
+              aria-expanded={adding}
+              disabled={busy}
+              onClick={() => setAdding((open) => !open)}
+            >
+              {adding ? tr("Cancel") : tr("Add URL")}
+            </button>
+          </div>
+        </>
+      ) : null}
 
       {adding ? (
         <form

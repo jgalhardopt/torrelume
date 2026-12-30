@@ -28,6 +28,7 @@ import {
   type ReactNode,
 } from "react";
 import { Portal } from "@/components/portal";
+import { useIsOwner } from "@/components/people/viewer-context";
 import { cx } from "@/components/ui";
 import { MailFigure, correioName } from "./MailFigure";
 import { NavIcon } from "./nav-icons";
@@ -317,6 +318,7 @@ function WideWord({ children }: { readonly children: ReactNode }) {
 }
 
 export function MainNav({ nav }: { readonly nav: ShellNavValue }) {
+  const owner = useIsOwner();
   const moreCurrent = isInMore(nav.current, false, nav.inlineMore);
   const { navRef, fixedRef, moreRef, measureRef, minWidth } = useInlineMore(nav);
   const { tip, node: tipNode } = useNavTip();
@@ -340,52 +342,56 @@ export function MainNav({ nav }: { readonly nav: ShellNavValue }) {
     >
       <div ref={fixedRef} className="flex h-full shrink-0">
         {/* Trabalho */}
-        <RouteLink item={SALA} nav={nav} tip={tip} />
+        {owner ? <RouteLink item={SALA} nav={nav} tip={tip} /> : null}
         <RouteLink item={LISTA} nav={nav} tip={tip} onClick={viewLinkClick(nav, "list")} />
         <RouteLink item={CANVAS} nav={nav} tip={tip} onClick={viewLinkClick(nav, "canvas")} />
 
-        <GroupRule />
+        {owner ? (
+          <>
+            <GroupRule />
 
-        {/* À espera de ti */}
-        <Link
-          href={APPROVALS.href}
-          prefetch={false}
-          aria-current={nav.current === "approvals" ? "page" : undefined}
-          aria-label={approvalsName(nav.approvalsCount)}
-          data-testid="nav-approvals"
-          className={itemClass(nav.current === "approvals")}
-          {...tip(APPROVALS_TIP)}
-        >
-          <NavIcon name="approvals" />
-          <WideWord>{APPROVALS.label}</WideWord>
-          <Count value={nav.approvalsCount} tone="terracotta" testId="hitl-counter" />
-        </Link>
+            {/* À espera de ti */}
+            <Link
+              href={APPROVALS.href}
+              prefetch={false}
+              aria-current={nav.current === "approvals" ? "page" : undefined}
+              aria-label={approvalsName(nav.approvalsCount)}
+              data-testid="nav-approvals"
+              className={itemClass(nav.current === "approvals")}
+              {...tip(APPROVALS_TIP)}
+            >
+              <NavIcon name="approvals" />
+              <WideWord>{APPROVALS.label}</WideWord>
+              <Count value={nav.approvalsCount} tone="terracotta" testId="hitl-counter" />
+            </Link>
 
-        {nav.openInbox !== null ? (
-          <button
-            type="button"
-            onClick={nav.openInbox}
-            aria-haspopup="dialog"
-            aria-expanded={nav.inboxOpen}
-            aria-label={inboxName(nav.inboxCount)}
-            data-testid="inbox-button"
-            className={itemClass(false)}
-            {...tip(TRIAGEM_TIP)}
-          >
-            {triagemFace}
-          </button>
-        ) : (
-          <Link
-            href={INBOX_HREF}
-            prefetch={false}
-            aria-label={inboxName(nav.inboxCount)}
-            data-testid="inbox-button"
-            className={itemClass(false)}
-            {...tip(TRIAGEM_TIP)}
-          >
-            {triagemFace}
-          </Link>
-        )}
+            {nav.openInbox !== null ? (
+              <button
+                type="button"
+                onClick={nav.openInbox}
+                aria-haspopup="dialog"
+                aria-expanded={nav.inboxOpen}
+                aria-label={inboxName(nav.inboxCount)}
+                data-testid="inbox-button"
+                className={itemClass(false)}
+                {...tip(TRIAGEM_TIP)}
+              >
+                {triagemFace}
+              </button>
+            ) : (
+              <Link
+                href={INBOX_HREF}
+                prefetch={false}
+                aria-label={inboxName(nav.inboxCount)}
+                data-testid="inbox-button"
+                className={itemClass(false)}
+                {...tip(TRIAGEM_TIP)}
+              >
+                {triagemFace}
+              </Link>
+            )}
+          </>
+        ) : null}
       </div>
 
       {/* The Mais entries that fit, in menu order, a rule before each group. */}

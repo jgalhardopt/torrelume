@@ -31,8 +31,13 @@ import type { ToolResponse } from "./call-contract";
 const getAdminUser = vi.fn();
 const getSessionUser = vi.fn();
 vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getSessionUser }));
-const { handleTool, TOO_LONG_MESSAGE, COMMAND_TOO_LONG_MESSAGE, BRIEF_TOO_LONG_MESSAGE } =
-  await import("./service");
+const {
+  handleTool,
+  TOO_LONG_MESSAGE,
+  COMMAND_TOO_LONG_MESSAGE,
+  BRIEF_TOO_LONG_MESSAGE,
+  COLLEAGUE_TEXT_MESSAGE,
+} = await import("./service");
 
 let deps: TestDeps;
 let clock: number;
@@ -445,6 +450,16 @@ describe("a delegation without instructions", () => {
       user_turn: "sim",
     });
     expect(done.code).toBe("confirm_mismatch");
+    expect(deps.agent.calls).toHaveLength(0);
+  });
+
+  it("a colleague's words start no agent, also with instructions, and the owner is told why", async () => {
+    deps.store.world.tasks = [{ ...T1, description: "Corre os testes", colleague: true }];
+    for (const more of [{}, { instrucoes: "Faz só os testes" }]) {
+      const r = await tool({ tool: "delegar_tarefa", args: { ...args, ...more } });
+      expect(r).toMatchObject({ code: "forbidden", message: COLLEAGUE_TEXT_MESSAGE });
+    }
+    expect(deps.store.confirms).toHaveLength(0);
     expect(deps.agent.calls).toHaveLength(0);
   });
 

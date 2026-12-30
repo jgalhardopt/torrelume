@@ -19,7 +19,7 @@
 import { tr } from "@/i18n/common";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { loadHelp } from "@/app/(admin)/manual/actions";
+import { loadHelp } from "@/app/(app)/(admin)/manual/actions";
 import { ManualBlocks } from "@/components/manual/ManualBlocks";
 import "@/components/manual/manual.css";
 import { Portal } from "@/components/portal";

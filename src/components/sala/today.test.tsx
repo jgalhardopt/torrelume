@@ -24,6 +24,7 @@ function event(over: Partial<AgendaTodayEvent>): AgendaTodayEvent {
     time_pt: "10:30–11:30",
     task_id: null,
     task_title: null,
+    task_colleague_text: false,
     ...over,
   };
 }

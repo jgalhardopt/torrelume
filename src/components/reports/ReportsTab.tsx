@@ -24,9 +24,12 @@
  */
 import { ownerLabel } from "@/i18n/config";
 import { tr } from "@/i18n/work";
+import { useViewer } from "@/components/people/viewer-context";
+import { announceFiled, onFiled } from "@/lib/money/filed";
 import { useCallback, useEffect, useState } from "react";
 
 import {
+  fileReport,
   getReport,
   listProjectReports,
   type GetReportResult,
@@ -34,7 +37,7 @@ import {
   type ReportMeta,
 } from "@/actions/reports";
 import type { AgentOption } from "@/components/slide-over/types";
-import { BUTTON, Chip, cx, ErrorState, MetaGroup, Skeleton } from "@/components/ui";
+import { BUTTON, BUTTON_QUIET, Chip, cx, ErrorState, MetaGroup, Skeleton } from "@/components/ui";
 import { formatDateTime, formatDateTimeShort } from "@/lib/format";
 import type { Report } from "@/lib/contracts/report";
 import { Markdown } from "@/lib/markdown";
@@ -50,6 +53,8 @@ export interface ReportsTabProps {
   /** Injected for the gallery and tests; the real Server Actions by default. */
   loadReports?: typeof listProjectReports;
   loadReport?: typeof getReport;
+  /** The reports filed under Money, instead of the project's documents (ADR-0032 D5). */
+  readonly money?: boolean;
 }
 
 type ListState =
@@ -77,7 +82,12 @@ export function ReportsTab({
   onOpenTask,
   loadReports = listProjectReports,
   loadReport = getReport,
+  money = false,
 }: ReportsTabProps) {
+  const viewer = useViewer();
+  // Only the owner files a report, once there is somebody to keep the amounts from.
+  const mayFile = viewer.role === "owner" && (money || Object.keys(viewer.names ?? {}).length > 0);
+  const [filing, setFiling] = useState<string | null>(null);
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [openSeries, setOpenSeries] = useState<string | null>(null);
   /** The version shown per open series (default: its current one). */
@@ -95,7 +105,17 @@ export function ReportsTab({
 
   useEffect(() => {
     refresh();
+    return onFiled(refresh);
   }, [refresh]);
+
+  const file = (reportId: string): void => {
+    setFiling(reportId);
+    void safeAction(() => fileReport(reportId, !money)).then((result) => {
+      setFiling(null);
+      if (result.ok) announceFiled();
+      else setBodyError((current) => ({ ...current, [reportId]: result.error.message }));
+    });
+  };
 
   const fetchBody = useCallback(
     (reportId: string) => {
@@ -136,8 +156,11 @@ export function ReportsTab({
     );
   }
 
-  const series = groupReportSeries(list.reports);
+  const series = groupReportSeries(
+    list.reports.filter((report) => (report.is_money ?? false) === money),
+  );
   if (series.length === 0) {
+    if (money) return null;
     return (
       // The empty state, left-aligned in the identity column (the kit's `EmptyState` centres it
       // for a region that stands alone; this one is one section among several).
@@ -215,6 +238,21 @@ export function ReportsTab({
 
               {open ? (
                 <div className="space-y-3 px-2 pb-4" data-testid="report-view">
+                  {mayFile ? (
+                    <button
+                      type="button"
+                      className={cx(BUTTON_QUIET, "control-sm -ml-3")}
+                      disabled={filing !== null}
+                      title={
+                        money
+                          ? tr("Everybody with Documents will read it")
+                          : tr("Only people with Money will read it")
+                      }
+                      onClick={() => file(shown.id)}
+                    >
+                      {money ? tr("Move to Documents") : tr("File under Money")}
+                    </button>
+                  ) : null}
                   {entry.versions.length > 1 ? (
                     <div
                       role="group"

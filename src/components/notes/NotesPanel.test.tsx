@@ -79,6 +79,8 @@ function makeNote(overrides: Partial<ProjectNoteRow> = {}): ProjectNoteRow {
     author_kind: "admin",
     author_label: "admin",
     author_token_hash: null,
+    author_profile_id: null,
+    is_money: false,
     share_link_id: null,
     created_at: "2026-09-16T09:00:00.000Z",
     updated_at: "2026-09-16T09:00:00.000Z",
@@ -112,7 +114,7 @@ describe("NotesPanel", () => {
   it("lists the project's notes newest first, with category, tags and author", async () => {
     render(<NotesPanel projectId={PROJECT} />);
 
-    await waitFor(() => expect(listNotes).toHaveBeenCalledWith(PROJECT));
+    await waitFor(() => expect(listNotes).toHaveBeenCalledWith(PROJECT, { is_money: false }));
     const items = await screen.findAllByTestId("note-item");
 
     expect(items).toHaveLength(2);

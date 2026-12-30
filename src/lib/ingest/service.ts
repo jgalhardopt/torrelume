@@ -32,6 +32,7 @@ import {
 import { sha256Hex } from "@/lib/crypto/hash";
 import type { Json } from "@/lib/db/types";
 import { readCappedBody } from "@/lib/security/read-body";
+import { refuseShownAmounts, type ShownAmounts } from "@/lib/money/guard";
 
 import {
   isUniqueViolation,
@@ -49,6 +50,8 @@ export interface IngestDeps {
   now: () => Date;
   /** Request limits per key and address, shared with the Agent API. Absent = none (unit tests). */
   throttle?: KeyThrottle;
+  /** The amounts Atlas was given lately, which it may not write into a task or a note. */
+  money?: ShownAmounts;
 }
 
 /** One structured log line per request. */
@@ -88,6 +91,7 @@ export async function handleIngest(deps: IngestDeps, request: Request): Promise<
     source = key.source;
 
     const raw = await readBody(request);
+    await refuseShownAmounts(deps.money, key, raw);
     const envelope = parseEnvelope(raw);
     type = envelope.type;
 

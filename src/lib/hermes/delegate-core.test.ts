@@ -31,6 +31,7 @@ const task = {
   repo_id: null,
   metadata: {},
   external_ref: null,
+  edited_by: null,
 };
 
 const REPO = "55555555-5555-4555-8555-555555555555";
@@ -75,6 +76,21 @@ beforeEach(() => {
 });
 
 describe("delegateToHermes", () => {
+  it("hands nothing over while a colleague's words are in the task, whatever the instructions", async () => {
+    for (const brief of [undefined, "the owner's own instructions"]) {
+      const { calls, client } = mockSupabase({});
+      const outcome = await delegateToHermes(client, {
+        task: { ...task, edited_by: "99999999-9999-4999-8999-999999999999" },
+        agent,
+        actor: "atlas",
+        brief,
+      });
+      expect(outcome).toMatchObject({ ok: false, kind: "validation" });
+      expect(postKanbanAction).not.toHaveBeenCalled();
+      expect(calls).toEqual({});
+    }
+  });
+
   it("claims the task and returns the Kanban idempotency key", async () => {
     const { calls, client } = mockSupabase({
       tasks: [{ data: [{ id: TASK }], error: null }],

@@ -91,6 +91,8 @@ interface Fake {
   answer: (fn: McpToolRpcName, args: Record<string, unknown>) => unknown;
   failAudit: boolean;
   failSession: boolean;
+  /** The amounts the agent was told in the last day. */
+  shown: readonly number[];
 }
 
 function fake(): Fake {
@@ -103,6 +105,7 @@ function fake(): Fake {
     answer: (fn) => ({ ok: true, echo: fn }),
     failAudit: false,
     failSession: false,
+    shown: [],
     rpc: {
       session: async (args) => {
         state.sessions.push(args);
@@ -115,6 +118,7 @@ function fake(): Fake {
         state.calls.push({ fn, args: args as Record<string, unknown> });
         return state.answer(fn, args as Record<string, unknown>);
       },
+      shownAmounts: async () => state.shown,
       audit: async (args) => {
         if (state.failAudit) throw new Error("db down");
         state.audits.push(args);
@@ -455,6 +459,31 @@ describe.each(CASES)("tool $name", ({ name, rpc, args, expectArgs, invalid }) =>
     expect(state.calls).toHaveLength(0);
     expect(state.audits[0]).toMatchObject({ action: tool?.action, reason: "invalid_input" });
     expect(JSON.stringify(state.audits[0]?.metadata)).not.toContain("xxxxxxxx");
+  });
+});
+
+describe("an agent that was told a project's money (ADR-0032 D5a)", () => {
+  const comment = async (body_md: string) =>
+    bodyOf(await post(call("task_comment", { task_id: TASK_A, body_md })));
+
+  it("repeats none of it in what others read, and the refusal does not quote it", async () => {
+    state.shown = [48_213.77];
+    const refused = await comment("Falta receber 48.213,77 €.");
+    expect((refused.result as ToolResultBody).structuredContent).toMatchObject({
+      ok: false,
+      reason: "amount_outside_money",
+    });
+    expect(state.calls).toEqual([]);
+    expect(state.audits).toMatchObject([{ reason: "amount_outside_money" }]);
+    expect(JSON.stringify([refused, state.audits])).not.toMatch(/48.?213/);
+    await comment("Falta receber a segunda parte.");
+    expect(state.calls).toHaveLength(1);
+  });
+
+  it("does not write when what it was told cannot be looked up", async () => {
+    state.rpc.shownAmounts = () => Promise.reject(new Error("db down"));
+    expect((await comment("Olá")).error).toBeDefined();
+    expect(state.calls).toEqual([]);
   });
 });
 

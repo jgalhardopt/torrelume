@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { BUTTON, ErrorState } from "@/components/ui";
 
 /**
- * Error boundary for the `(admin)` route group (`/settings`). Renders inside the admin
+ * Error boundary for every page but the home page. Renders inside the shared
  * layout's `<main>`, so it does not draw its own full-screen shell or top bar.
  */
 export default function AdminRouteError({

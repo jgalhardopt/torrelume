@@ -19,6 +19,7 @@ import type { AgentDeps } from "./http";
 import { createSupabaseCrmStore } from "./crm-supabase-store";
 import { createSupabaseMailDraftUse } from "./mail-draft";
 import { createSupabaseMailGate } from "./mail-gate";
+import { createSupabaseMoneyStore } from "./money-supabase-store";
 import { createSupabaseAgentRepository } from "./supabase-repository";
 
 /**
@@ -66,6 +67,8 @@ export function createAgentDeps(): AgentDeps {
     },
     // Atlas's contacts and conversations (scopes contacts:read / interactions:write).
     crm: createSupabaseCrmStore(client),
+    // A project's money for the person Atlas is answering (scope money:read).
+    money: createSupabaseMoneyStore(client),
     // The latest scheduled digest, for Atlas's mail key only (the gate's own check).
     mailDigest: (keyId, now) =>
       loadMailDigestSection(client, keyId, (id) => mailGate.isMailKey(id), now),

@@ -36,6 +36,8 @@ export const taskSummarySchema = z.object({
   assignee: z.string().nullable(),
   project: projectRefSchema.nullable(),
   external_ref: z.string().nullable(),
+  /** Somebody other than the owner wrote what the task says, or assigned it (ADR-0032 D7). */
+  colleague_text: z.boolean(),
   updated_at: isoDatetimeSchema,
 });
 export type TaskSummary = z.infer<typeof taskSummarySchema>;
@@ -82,6 +84,8 @@ export const briefingResponseSchema = z.object({
       verdict: atlasVerdictSchema,
       summary: z.string(),
       action: z.string().nullable(),
+      /** Both were made from a task that carries a colleague's words (ADR-0032 D7). */
+      colleague_text: z.boolean().default(false),
       created_at: isoDatetimeSchema,
     }),
   ),
@@ -245,6 +249,8 @@ export const agentNoteRequestSchema = z.object({
   body_md: z.string().trim().min(1).max(NOTE_BODY_MAX),
   category: noteCategorySchema.default("note"),
   tags: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  /** File the note under Money (ADR-0032 D5): only a key with `money:read`. */
+  money: z.boolean().default(false),
 });
 export type AgentNoteRequest = z.infer<typeof agentNoteRequestSchema>;
 export type AgentNoteRequestInput = z.input<typeof agentNoteRequestSchema>;

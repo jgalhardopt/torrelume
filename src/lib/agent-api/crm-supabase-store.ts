@@ -41,7 +41,7 @@ const INTERACTION_COLUMNS =
   "id, kind, direction, occurred_at, duration_min, outcome, subject, summary_md, ai_summary_md, next_step, next_step_due, follow_up_task_id, source, created_by, projects(id, slug, name), tasks(status, deleted_at), interaction_contacts(contacts(id, name))";
 
 const STEP_COLUMNS =
-  "id, occurred_at, next_step, next_step_due, follow_up_task_id, projects(id, slug, name), tasks(status, deleted_at), interaction_contacts(contacts(id, name))";
+  "id, occurred_at, next_step, next_step_due, follow_up_task_id, created_by, projects(id, slug, name), tasks(status, deleted_at), interaction_contacts(contacts(id, name))";
 
 /** `.in()` goes into the URL: keep each list well under any proxy's limit. */
 const IN_CHUNK = 100;
@@ -137,6 +137,7 @@ interface StepRowShape {
   next_step: string | null;
   next_step_due: string | null;
   follow_up_task_id: string | null;
+  created_by: string;
   projects: CrmProjectRef | null;
   tasks: { status: string; deleted_at: string | null } | null;
   interaction_contacts: { contacts: { id: string; name: string } | null }[] | null;
@@ -148,6 +149,7 @@ function toStepRow(row: StepRowShape): StepRow {
     occurred_at: row.occurred_at,
     next_step: row.next_step,
     next_step_due: row.next_step_due,
+    created_by: row.created_by,
     project: row.projects === null ? null : { ...row.projects },
     follow_up_open: followUpOpen(row.tasks),
     follow_up_task_id: row.follow_up_task_id,
@@ -345,6 +347,7 @@ export function createSupabaseCrmStore(client: Client): AgentCrmStore {
         source: input.source,
         deadline_at: input.deadline_at,
         metadata: { interaction_id: input.interaction_id },
+        edited_by: input.edited_by,
       });
       await ingest.insertEvent({
         task_id: task.id,
@@ -394,7 +397,7 @@ export function createSupabaseCrmStore(client: Client): AgentCrmStore {
           await client
             .from("contacts")
             .select(
-              "id, name, interaction_contacts(interactions(id, occurred_at, next_step, next_step_due, follow_up_task_id, projects(id, slug, name), tasks(status, deleted_at)))",
+              "id, name, interaction_contacts(interactions(id, occurred_at, next_step, next_step_due, follow_up_task_id, created_by, projects(id, slug, name), tasks(status, deleted_at)))",
             )
             .in("id", part),
         );

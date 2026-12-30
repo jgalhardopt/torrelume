@@ -1,6 +1,6 @@
 /**
  * The shapes the Sentinela page renders. Built on the server
- * (`src/app/(admin)/sentinela/data.ts`) and passed down as plain data: no client component reads a
+ * (`src/app/(app)/(admin)/sentinela/data.ts`) and passed down as plain data: no client component reads a
  * table, and none ever receives a key's plaintext except the one-time key dialog.
  */
 import type {
@@ -91,7 +91,7 @@ export interface EventView {
 
 /**
  * `agent_sessions` (migrations 060–061, Claude Code pack): `loadAgentSessions()` in
- * `src/app/(admin)/sentinela/data.ts` fills this shape and the panel lists them; `null` means
+ * `src/app/(app)/(admin)/sentinela/data.ts` fills this shape and the panel lists them; `null` means
  * "not available yet".
  */
 /** The latest Claude Code session of one mandate (`agent_sessions`). */

@@ -18,6 +18,8 @@
  * whole point of handing that link to Hermes.
  */
 import { tr } from "@/i18n/work";
+import { useAccess, useViewer } from "@/components/people/viewer-context";
+import { announceFiled, onFiled } from "@/lib/money/filed";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -52,13 +54,30 @@ export interface NotesPanelProps {
   readonly projectId: string;
   /** Server-rendered first page, when the caller has one. */
   readonly initialNotes?: readonly ProjectNoteRow[];
+  /** The notes filed under Money, instead of the project's documents (ADR-0032 D5). */
+  readonly money?: boolean;
+  /** Opens on the form for a new note. */
+  readonly composing?: boolean;
 }
 
-export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
+export function NotesPanel({
+  projectId,
+  initialNotes = [],
+  money = false,
+  composing: startComposing = false,
+}: NotesPanelProps) {
+  const viewer = useViewer();
+  const access = useAccess(projectId);
+  const mayWrite = access[money ? "money" : "docs"] === "write";
+  // Moving a note between the two takes both rights. Offered once there is somebody to keep it from.
+  const mayFile =
+    access.docs === "write" &&
+    access.money === "write" &&
+    (money || viewer.role === "member" || Object.keys(viewer.names ?? {}).length > 0);
   const [notes, setNotes] = useState<readonly ProjectNoteRow[]>(initialNotes);
   const [category, setCategory] = useState<NoteCategory | null>(null);
   const [tag, setTag] = useState<string | null>(null);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(startComposing);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   /** One instant for every timestamp in this render pass (see `formatNoteTimestamp`). */
@@ -90,7 +109,7 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
     inFlight.current.add(delivered);
     let result: Awaited<ReturnType<typeof listNotes>>;
     try {
-      result = await safeAction(() => listNotes(projectId));
+      result = await safeAction(() => listNotes(projectId, { is_money: money }));
     } finally {
       inFlight.current.delete(delivered);
     }
@@ -105,7 +124,7 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
     setNotes(live.current ? delivered.reduce(applyNoteChange, fresh) : fresh);
     setNow(Date.now());
     setLoad("ready");
-  }, [projectId]);
+  }, [projectId, money]);
 
   useEffect(() => {
     let live = true;
@@ -113,8 +132,10 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
       await refresh();
       if (!live) return;
     })();
+    const stop = onFiled(() => void refresh());
     return () => {
       live = false;
+      stop();
     };
   }, [refresh]);
 
@@ -168,22 +189,25 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
           category: draft.category,
           tags: [...draft.tags],
           source: draft.source,
+          ...(money ? { is_money: true } : {}),
         }),
       );
       if (message !== null) setError(message);
       return message;
     },
-    [projectId, run],
+    [projectId, run, money],
   );
 
   const visible = useMemo(
     () =>
+      // Live changes carry every note of the project; one that was just moved belongs to the other list.
       notes.filter(
         (note) =>
+          (note.is_money ?? false) === money &&
           (category === null || note.category === category) &&
           (tag === null || note.tags.includes(tag)),
       ),
-    [category, notes, tag],
+    [category, money, notes, tag],
   );
 
   // Only the tags that exist on this project's notes; a filter that can return nothing is noise.
@@ -194,17 +218,26 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
   }, [notes]);
 
   return (
-    <section data-testid="project-notes-log" className="space-y-2">
+    <section
+      data-testid={money ? "project-money-notes" : "project-notes-log"}
+      className="space-y-2"
+    >
       <div className="flex items-center justify-between gap-2">
-        <SectionLabel as="h3">{tr("Notes ({count})", { count: visible.length })}</SectionLabel>
-        <button
-          type="button"
-          className={BUTTON_QUIET}
-          aria-expanded={composing}
-          onClick={() => setComposing((open) => !open)}
-        >
-          {composing ? tr("Close") : tr("New note")}
-        </button>
+        <SectionLabel as={money ? "h4" : "h3"}>
+          {money
+            ? tr("Notes under Money ({count})", { count: visible.length })
+            : tr("Notes ({count})", { count: visible.length })}
+        </SectionLabel>
+        {mayWrite ? (
+          <button
+            type="button"
+            className={BUTTON_QUIET}
+            aria-expanded={composing}
+            onClick={() => setComposing((open) => !open)}
+          >
+            {composing ? tr("Close") : tr("New note")}
+          </button>
+        ) : null}
       </div>
 
       {composing ? (
@@ -217,7 +250,7 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
       ) : null}
 
       {/* The filters only once there is something to filter (nothing empty is rendered). */}
-      {notes.length === 0 ? null : (
+      {money || notes.length === 0 ? null : (
         <div
           role="group"
           aria-label={tr("Filter notes")}
@@ -276,7 +309,7 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
           }
         />
       ) : visible.length === 0 ? (
-        notes.length === 0 ? (
+        money ? null : notes.length === 0 ? (
           <EmptyState
             title={tr("No notes yet")}
             description={tr(
@@ -290,6 +323,10 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
         <ul className="divide-border/70 divide-y" data-testid="note-list">
           {visible.map((note) => (
             <NoteItem
+              // A note is changed and deleted by whoever wrote it, and by the owner.
+              readOnly={
+                viewer.role === "member" && (!mayWrite || note.author_profile_id !== viewer.id)
+              }
               key={note.id}
               note={note}
               now={now}
@@ -301,6 +338,16 @@ export function NotesPanel({ projectId, initialNotes = [] }: NotesPanelProps) {
                   if (message !== null) setError(message);
                 })();
               }}
+              onFile={
+                mayFile
+                  ? () => {
+                      void run(() => updateNote(note.id, { is_money: !money })).then((message) => {
+                        if (message !== null) setError(message);
+                        else announceFiled();
+                      });
+                    }
+                  : undefined
+              }
               onDelete={(id) => {
                 void (async () => {
                   const message = await run(() => deleteNote(id));

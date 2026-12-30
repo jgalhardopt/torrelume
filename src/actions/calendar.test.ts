@@ -13,7 +13,9 @@ const cancelEvent = vi.fn();
 const resendInvite = vi.fn();
 const listEvents = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+const session = { from: vi.fn() };
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 vi.mock("@/lib/log", () => ({ log: vi.fn() }));
 vi.mock("@/lib/calendar/service", async (importOriginal) => ({
@@ -198,11 +200,11 @@ describe("cancelCalendarEvent and resendCalendarInvite", () => {
 });
 
 describe("listCalendarEvents", () => {
-  it("reads the range for the admin", async () => {
+  it("reads the range in the session of whoever asks, never with the service key", async () => {
     listEvents.mockResolvedValue({ ok: true, events: [EVENT] });
     const query = { from: "2026-12-07", to: "2026-12-14", includeCancelled: true };
     expect(await listCalendarEvents(query)).toEqual({ ok: true, events: [EVENT] });
-    expect(listEvents).toHaveBeenCalledWith(query);
+    expect(listEvents).toHaveBeenCalledWith(query, { db: session });
   });
 
   it("refuses without an admin and maps a failed read", async () => {

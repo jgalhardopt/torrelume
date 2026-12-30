@@ -96,6 +96,7 @@ beforeEach(() => {
       call: async () => {
         throw new Error("calendar tools never call an RPC");
       },
+      shownAmounts: async () => [],
       audit: async (args) => {
         if (failAudit) throw new Error("db down");
         audits.push(args);

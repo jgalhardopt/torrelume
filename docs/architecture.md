@@ -39,7 +39,7 @@ flowchart LR
 
 | Part | Where | Notes |
 | --- | --- | --- |
-| Pages | `src/app/(admin)`, `src/components` | Server components read, small client components interact |
+| Pages | `src/app/page.tsx`, `src/app/(app)`, `src/components` | Server components read, small client components interact |
 | Server Actions | `src/actions` | Every change you make in the browser. Each one checks the session, validates, writes and refreshes |
 | APIs | `src/app/api` | Thin routes. The logic is in `src/lib/<area>`, with its storage behind an interface, so tests run without a database |
 | Database | `supabase/migrations` | Tables, access rules, and the functions that must be atomic or audited |
@@ -62,12 +62,13 @@ answer unblocks the task in the same transaction, and a delegated worker gets th
 | Caller | Credential | Reaches |
 | --- | --- | --- |
 | You | A session after a code by e-mail | Everything |
+| A person you let in | The same, with a code of their own | The parts of the projects you gave them ([ADR-0032](adr/0032-several-people.md)) |
 | Guest | A token in a link | One project or a list of tasks, until it ends |
 | Agent with a mandate | A key per mandate | Its projects and capabilities, over MCP |
 | Assistant, scripts | A global key with scopes | Every project, within the scopes |
 | Companion services | A database role each | A few functions |
 
-The browser talks to Supabase with your session, and row level security lets only the admin role through. Everybody else goes through server code. The service-role key never leaves the server.
+The browser talks to Supabase with the session of whoever signed in, and row level security decides each row: everything for the owner, and for a person the owner let in what their access says. Everybody else goes through server code. The service-role key never leaves the server.
 
 ## Choices worth knowing
 

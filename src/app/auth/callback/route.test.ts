@@ -9,7 +9,10 @@ import { OTP_COOKIE_NAME } from "@/lib/supabase/routing";
 const cookieSet = vi.fn();
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: cookieSet }) }));
 const verifyOtp = vi.fn();
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { verifyOtp } }) }));
+const getUser = vi.fn();
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({ auth: { verifyOtp, getUser } }),
+}));
 
 const { GET } = await import("./route");
 
@@ -34,6 +37,7 @@ beforeEach(() => {
   resetRateLimit();
   cookieSet.mockReset();
   verifyOtp.mockReset().mockResolvedValue({ error: null });
+  getUser.mockReset().mockResolvedValue({ data: { user: null } });
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://app.example.com");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", KEY);
 });
@@ -53,6 +57,15 @@ describe("GET /auth/callback with a token_hash", () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     await open({ token_hash: HASH, sig: sign(HASH, "") });
     expect(cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("does not let such a link replace somebody who is signed in", async () => {
+    getUser.mockResolvedValue({ data: { user: { id: "somebody" } } });
+    expect(target(await open({ token_hash: HASH }))).toBe("/");
+    expect(verifyOtp).not.toHaveBeenCalled();
+    // The server's own link does: whoever runs it means to.
+    await open({ token_hash: HASH, sig: sign(HASH) });
+    expect(verifyOtp).toHaveBeenCalledTimes(1);
   });
 
   // token_hash is sha224(address + code): without a limit here every code could be tried this way.

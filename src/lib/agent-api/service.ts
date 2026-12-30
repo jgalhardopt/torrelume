@@ -268,7 +268,12 @@ export function handleCreateNote(
   return runAgentRoute(
     deps,
     request,
-    { route: "agent.projects.notes.create", scope: "agent:act" },
+    {
+      route: "agent.projects.notes.create",
+      scope: "agent:act",
+      amountsAllowed: (body) =>
+        typeof body === "object" && body !== null && "money" in body && body.money === true,
+    },
     async (key) => {
       const projectRef = parseProjectRef(ref);
       const body = await parseJsonBody(request, agentNoteRequestSchema);
@@ -670,24 +675,24 @@ async function agendaToday(
   loaded: readonly AgentTaskRow[],
 ): Promise<AgendaTodaySection> {
   const section = buildAgendaToday(rows, date);
-  const titles = new Map(loaded.map((task) => [task.id, task.title]));
+  const linked = new Map(loaded.map((task) => [task.id, task]));
   const missing = [
     ...new Set(
       section.events.flatMap((event) =>
-        event.task_id !== null && !titles.has(event.task_id) ? [event.task_id] : [],
+        event.task_id !== null && !linked.has(event.task_id) ? [event.task_id] : [],
       ),
     ),
   ];
   if (missing.length > 0) {
     try {
-      for (const task of await deps.repo.findTasksByIds(missing)) titles.set(task.id, task.title);
+      for (const task of await deps.repo.findTasksByIds(missing)) linked.set(task.id, task);
     } catch (error) {
       log("warn", "agent.briefing.agenda_task_titles", {
         error: error instanceof Error ? error.message : "unknown",
       });
     }
   }
-  return withTaskTitles(section, titles);
+  return withTaskTitles(section, linked);
 }
 
 /**
@@ -816,6 +821,9 @@ export async function createProjectNote(
   ref: string,
   body: AgentNoteRequest,
 ): Promise<AgentNoteResponse> {
+  if (body.money && !hasScope(key, "money:read")) {
+    throw ApiError.forbidden("Only a key with money:read files a note under Money");
+  }
   const project = await requireWritableProject(deps, ref);
 
   const note = await deps.repo.insertProjectNote({
@@ -826,6 +834,7 @@ export async function createProjectNote(
     source: "api",
     author_kind: "agent",
     author_label: `agent:${key.source}`,
+    ...(body.money ? { is_money: true } : {}),
   });
 
   return { note_id: note.id };

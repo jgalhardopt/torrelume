@@ -8,6 +8,7 @@
  */
 import { tr } from "@/i18n/work";
 import { useId, useState } from "react";
+import { useViewer } from "@/components/people/viewer-context";
 import { Markdown } from "@/lib/markdown";
 import { BUTTON, BUTTON_PRIMARY, BUTTON_QUIET, cx, FIELD, SectionLabel } from "@/components/ui";
 
@@ -17,6 +18,7 @@ export interface ProjectNotesProps {
   contextMd: string;
   goalsMd: string;
   pending?: boolean;
+  readOnly?: boolean;
   /** Resolves `true` when the save landed — the editor only closes on success. */
   onSave: (notes: { context_md?: string; goals_md?: string }) => Promise<boolean>;
 }
@@ -27,10 +29,20 @@ interface NoteSectionProps {
   value: string;
   emptyHint: string;
   pending: boolean;
+  readOnly: boolean;
   onSave: (notes: { context_md?: string; goals_md?: string }) => Promise<boolean>;
 }
 
-function NoteSection({ title, field, value, emptyHint, pending, onSave }: NoteSectionProps) {
+function NoteSection({
+  title,
+  field,
+  value,
+  emptyHint,
+  pending,
+  readOnly,
+  onSave,
+}: NoteSectionProps) {
+  const viewer = useViewer();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const id = useId();
@@ -95,39 +107,60 @@ function NoteSection({ title, field, value, emptyHint, pending, onSave }: NoteSe
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <SectionLabel as="h3">{title}</SectionLabel>
-        <button
-          type="button"
-          className={BUTTON_QUIET}
-          aria-label={tr("Edit {value}", { value: title.toLowerCase() })}
-          onClick={() => setEditing(true)}
-        >
-          {tr("Edit")}
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            className={BUTTON_QUIET}
+            aria-label={tr("Edit {value}", { value: title.toLowerCase() })}
+            onClick={() => setEditing(true)}
+          >
+            {tr("Edit")}
+          </button>
+        )}
       </div>
-      <Markdown source={value} empty={<p className="text-text-muted text-sm">{emptyHint}</p>} />
+      <Markdown
+        source={value}
+        // A lead may write here, and nothing says who did: with other people around, say where links go.
+        linkHosts={Object.keys(viewer.names ?? {}).length > 0}
+        empty={<p className="text-text-muted text-sm">{emptyHint}</p>}
+      />
     </section>
   );
 }
 
-export function ProjectNotes({ contextMd, goalsMd, pending = false, onSave }: ProjectNotesProps) {
+export function ProjectNotes({
+  contextMd,
+  goalsMd,
+  pending = false,
+  readOnly = false,
+  onSave,
+}: ProjectNotesProps) {
   return (
     <div className="space-y-6" data-testid="project-notes">
       <NoteSection
         title={tr("Context")}
         field="context_md"
         value={contextMd}
-        emptyHint={tr(
-          "No context yet. Use Edit to describe what this project is and who it is for.",
-        )}
+        emptyHint={
+          readOnly
+            ? tr("No context yet.")
+            : tr("No context yet. Use Edit to describe what this project is and who it is for.")
+        }
         pending={pending}
+        readOnly={readOnly}
         onSave={onSave}
       />
       <NoteSection
         title={tr("Goals")}
         field="goals_md"
         value={goalsMd}
-        emptyHint={tr("No goals yet. Use Edit to say what the project looks like when it is done.")}
+        emptyHint={
+          readOnly
+            ? tr("No goals yet.")
+            : tr("No goals yet. Use Edit to say what the project looks like when it is done.")
+        }
         pending={pending}
+        readOnly={readOnly}
         onSave={onSave}
       />
     </div>

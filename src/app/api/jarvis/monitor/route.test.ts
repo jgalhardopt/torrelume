@@ -38,6 +38,8 @@ const record: TaskRecord = {
   assignee_type: "admin",
   assignee_id: null,
   repo_id: null,
+  created_by: null,
+  edited_by: null,
   origin: "hermes",
   source: "hermes:dev",
   external_ref: null,

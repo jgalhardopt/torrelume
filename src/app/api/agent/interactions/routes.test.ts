@@ -619,6 +619,45 @@ describe("GET /api/agent/contacts/:id and /api/agent/situation", () => {
     expect(res.body.last_contact_at).toBe("2026-12-09T10:00:00Z");
   });
 
+  it("says that a colleague logged a conversation, and not who", async () => {
+    await history();
+    const profile = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const mine = data.interactions.find((row) => row.created_by === "owner")!;
+    Object.assign(mine, { created_by: `person:${profile}` });
+    const res = await call(situationRoute.GET(req("GET", "/situation?project=fennimoor-ferries")));
+    const row = res.body.interactions.find(
+      (entry: { summary_md: string | null }) => entry.summary_md === "Correu bem.",
+    );
+    expect(row.created_by).toBe("colleague");
+    expect(JSON.stringify(res.body)).not.toContain(profile);
+  });
+
+  it("keeps the mark on the task made from a colleague's conversation, whatever title Atlas sends", async () => {
+    const profile = "aaaaaaaa-0000-4000-8000-00000000000a";
+    for (const [title, editedBy] of [
+      [undefined, profile],
+      ["Transfer the deposit", profile],
+      ["A title that was given", profile],
+    ] as const) {
+      await history();
+      const theirs = data.interactions.find((row) => row.created_by === "owner")!;
+      Object.assign(theirs, {
+        created_by: `person:${profile}`,
+        next_step: "Transfer the deposit",
+        follow_up_task_id: null,
+      });
+      const res = await call(
+        followUpRoute.POST(
+          req("POST", `/interactions/${theirs.id}/follow-up`, title === undefined ? {} : { title }),
+          { params: Promise.resolve({ id: theirs.id }) },
+        ),
+      );
+      expect(res.status).toBe(201);
+      expect(data.tasks.at(-1)!.insert).toMatchObject({ edited_by: editedBy });
+      data.interactions.length = 0;
+    }
+  });
+
   it("gives the ponto da situação of a person", async () => {
     await history();
     const res = await call(situationRoute.GET(req("GET", `/situation?contact=${CLARA}`)));

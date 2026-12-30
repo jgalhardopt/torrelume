@@ -11,6 +11,7 @@
  * on the toolbar's copy (`stamp`), so the sheet never duplicates them while both are mounted.
  */
 import { tr } from "@/i18n/work";
+import { useIsOwner } from "@/components/people/viewer-context";
 import { useId, type ReactNode } from "react";
 import type { AgentOption } from "@/components/slide-over";
 import { Chip, FIELD, FIELD_LABEL, cx } from "@/components/ui";
@@ -241,6 +242,7 @@ export function FilterChips({
   /** Which chip groups to draw (the toolbar splits them over its two rows). */
   readonly groups?: readonly ChipGroupId[];
 }) {
+  const owner = useIsOwner();
   return (
     <div className={className}>
       {groups.includes("status") ? (
@@ -288,14 +290,16 @@ export function FilterChips({
           </Chip>
           {/* The archive is a different source of rows, not a filter over the live one:
             `MasterList` fetches it with `listArchivedTasks` when this goes on (ADR-0008 §5). */}
-          <Chip
-            selected={value.archived}
-            data-testid={stamp ? "master-list-archive-toggle" : undefined}
-            title={tr("Archived tasks. Their attached files have already been removed")}
-            onClick={() => onChange(toggledArchive(value))}
-          >
-            {tr("Archive", undefined, "noun")}
-          </Chip>
+          {owner ? (
+            <Chip
+              selected={value.archived}
+              data-testid={stamp ? "master-list-archive-toggle" : undefined}
+              title={tr("Archived tasks. Their attached files have already been removed")}
+              onClick={() => onChange(toggledArchive(value))}
+            >
+              {tr("Archive", undefined, "noun")}
+            </Chip>
+          ) : null}
         </ChipGroup>
       ) : null}
     </div>

@@ -20,6 +20,8 @@ import type { Json } from "./types";
 export type TableAccess = "sandbox" | "derived" | "ignored" | "refused";
 
 const SANDBOX = [
+  // People, departments and what they were given (ADR-0032): the visitor is the owner and may change them.
+  "access_grants",
   "approvals",
   "board_projects",
   "boards",
@@ -37,6 +39,8 @@ const SANDBOX = [
   "project_contacts",
   "project_edges",
   "project_links",
+  "project_money",
+  "project_money_lines",
   "project_notes",
   "project_repos",
   "project_tags",
@@ -45,6 +49,8 @@ const SANDBOX = [
   "tags",
   "task_events",
   "tasks",
+  "team_members",
+  "teams",
 ] as const;
 
 const DERIVED = ["project_phase_history", "project_stats", "sentinel_events"] as const;
@@ -62,6 +68,7 @@ const REFUSED = [
   "atlas_call_handoffs",
   "atlas_calls",
   "atlas_decisions",
+  "atlas_money_shown",
   "audit_log",
   "cron_heartbeats",
   "gateway_priced_models",
@@ -77,6 +84,7 @@ const REFUSED = [
   "mail_rules",
   "mandate_templates",
   "mandates",
+  // An account is made by the auth server, and nobody signs in here: the four people are seeded.
   "profiles",
   "reports",
   "service_heartbeats",
@@ -94,21 +102,40 @@ export const TABLE_ACCESS: ReadonlyMap<string, TableAccess> = new Map<string, Ta
 
 /** Database functions the store answers (`rpc.ts`). Reads and the two decisions of the demo. */
 export const SUPPORTED_RPCS = [
+  "agent_names",
   "atlas_call_voice_stopped",
   "decide_approval",
   "mail_account_password",
+  "may_write_task",
+  "my_access",
+  "person_new_contact",
+  "person_task_event",
   "sentinel_event_resolve",
   "sentinela_overview",
 ] as const;
 export type SupportedRpc = (typeof SUPPORTED_RPCS)[number];
 
+/** Of these, the ones a person who is not the owner may call: the database gives them nothing else. */
+export const PERSON_RPCS: ReadonlySet<SupportedRpc> = new Set([
+  "agent_names",
+  "may_write_task",
+  "my_access",
+  "person_new_contact",
+  "person_task_event",
+]);
+
 /** Functions that need a secret, another service, a machine caller or a scheduler. */
 export const REFUSED_RPCS: ReadonlySet<string> = new Set([
   "agent_mcp_session",
+  "agent_money_recent",
   "agent_record_subscription_sample",
   "agent_session_event",
   "append_audit",
   "archive_done_tasks",
+  "atlas_money_access",
+  "atlas_money_read",
+  "atlas_money_recent",
+  "atlas_money_remember",
   "global_keys_resume",
   "ingest_approval_request",
   "kill_switch",
@@ -133,6 +160,8 @@ export const REFUSED_RPCS: ReadonlySet<string> = new Set([
   "mandate_rotate_key",
   "mandate_set_budget",
   "mint_mandate_key",
+  "person_admit",
+  "person_close",
   "reconciler_heartbeat",
   "sentinel_briefing",
 ]);
@@ -145,6 +174,7 @@ const COMPOSITE_KEYS: Readonly<Record<string, readonly string[]>> = {
   mail_message_tags: ["account_id", "message_id", "tag_id"],
   project_contacts: ["project_id", "contact_id"],
   project_tags: ["project_id", "tag_id"],
+  team_members: ["team_id", "profile_id"],
 };
 const NAMED_KEYS: Readonly<Record<string, readonly string[]>> = {
   app_settings: ["key"],
@@ -157,23 +187,33 @@ const NAMED_KEYS: Readonly<Record<string, readonly string[]>> = {
   mail_rule_cursors: ["account_id"],
   mandate_templates: ["role"],
   organization_domains: ["domain"],
+  project_money: ["project_id"],
   service_heartbeats: ["service"],
 };
 
 export const primaryKey = (table: string): readonly string[] =>
   COMPOSITE_KEYS[table] ?? NAMED_KEYS[table] ?? ["id"];
 
-type UniqueKey = {
+export type UniqueKey = {
   readonly name: string;
   readonly columns: readonly string[];
   /** `lower(btrim(x))` indexes. */
   readonly foldCase?: boolean;
   /** Partial indexes: only rows this accepts are compared. */
   readonly where?: (row: Readonly<Record<string, Json>>) => boolean;
+  /** `unique nulls not distinct`: two rows with the same empty columns collide too. */
+  readonly nullsCollide?: boolean;
 };
 
 /** Unique keys of the writable tables, besides the primary key. A null never collides. */
 export const UNIQUE_KEYS: Readonly<Record<string, readonly UniqueKey[]>> = {
+  access_grants: [
+    {
+      name: "access_grants_once",
+      columns: ["profile_id", "team_id", "project_id"],
+      nullsCollide: true,
+    },
+  ],
   boards: [{ name: "boards_slug_ci_idx", columns: ["slug"], foldCase: true }],
   calendar_events: [{ name: "calendar_events_uid_key", columns: ["uid"] }],
   contact_emails: [
@@ -208,10 +248,19 @@ export const UNIQUE_KEYS: Readonly<Record<string, readonly UniqueKey[]>> = {
     { name: "tags_name_ci_idx", columns: ["name"], foldCase: true },
   ],
   tasks: [{ name: "tasks_idempotency_key_key", columns: ["idempotency_key"] }],
+  teams: [{ name: "teams_name_ci_idx", columns: ["name"], foldCase: true }],
 };
 
 /** Column defaults of the writable tables; `id`, `created_at` and `updated_at` are filled for all. */
 export const DEFAULTS: Readonly<Record<string, Readonly<Record<string, Json>>>> = {
+  access_grants: {
+    lead: false,
+    work: "none",
+    docs: "none",
+    clients: "none",
+    money: "none",
+    preset: "custom",
+  },
   approvals: { options: ["approve", "reject"], decision: "pending" },
   board_projects: { style: {} },
   boards: { colour: "teal", status: "active", image_opacity: 0.35 },
@@ -229,12 +278,15 @@ export const DEFAULTS: Readonly<Record<string, Readonly<Record<string, Json>>>> 
   project_contacts: { role: "cliente", is_primary: false },
   project_edges: { kind: "relates_to", style: {} },
   project_links: { kind: "other", sort_order: 0, meta: {} },
+  project_money: { currency: "EUR", note_md: "" },
+  project_money_lines: { status: "planned", created_by: "owner" },
   project_notes: {
     category: "note",
     tags: [],
     source: "text",
     author_kind: "admin",
     author_label: "admin",
+    is_money: false,
   },
   project_repos: { ordinal: 1 },
   projects: {
@@ -272,6 +324,9 @@ export const NOW_COLUMNS: Readonly<Record<string, readonly string[]>> = {
  * a visitor can reach are `on delete set null`.
  */
 const CASCADES: ReadonlySet<string> = new Set([
+  "access_grants_profile_id_fkey",
+  "access_grants_project_id_fkey",
+  "access_grants_team_id_fkey",
   "approvals_task_id_fkey",
   "atlas_decisions_task_id_fkey",
   "board_projects_board_id_fkey",
@@ -289,6 +344,8 @@ const CASCADES: ReadonlySet<string> = new Set([
   "project_edges_source_id_fkey",
   "project_edges_target_id_fkey",
   "project_links_project_id_fkey",
+  "project_money_lines_project_id_fkey",
+  "project_money_project_id_fkey",
   "project_notes_project_id_fkey",
   "project_phase_history_project_id_fkey",
   "project_repos_project_id_fkey",
@@ -300,6 +357,8 @@ const CASCADES: ReadonlySet<string> = new Set([
   "task_events_task_id_fkey",
   "tasks_parent_task_id_fkey",
   "tasks_project_id_fkey",
+  "team_members_profile_id_fkey",
+  "team_members_team_id_fkey",
 ]);
 
 export const cascades = (key: ForeignKey): boolean => CASCADES.has(key.name);

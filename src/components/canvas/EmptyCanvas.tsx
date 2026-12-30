@@ -12,7 +12,13 @@ import { FirstSteps, useFirstStepsHidden } from "@/components/shell/FirstSteps";
 import { BUTTON } from "@/components/ui";
 import type { FirstStepsDone } from "@/lib/sala/first-steps";
 
-export function EmptyCanvas({ firstSteps }: { readonly firstSteps: FirstStepsDone | null }) {
+export function EmptyCanvas({
+  firstSteps,
+  owner = true,
+}: {
+  readonly firstSteps: FirstStepsDone | null;
+  readonly owner?: boolean;
+}) {
   const hidden = useFirstStepsHidden();
   return (
     <div className="torrelume-canvas__empty" data-testid="canvas-empty">
@@ -25,12 +31,23 @@ export function EmptyCanvas({ firstSteps }: { readonly firstSteps: FirstStepsDon
       ) : (
         <>
           <div aria-hidden className="torrelume-canvas__empty-cloud pulse-low" />
-          <p className="text-text-muted text-sm">{tr("Create your first project")}</p>
-          <NewProjectButton
-            className={`${BUTTON} pointer-events-auto`}
-            testId="canvas-empty-project"
-            labelled
-          />
+          {owner ? (
+            <>
+              <p className="text-text-muted text-sm">{tr("Create your first project")}</p>
+              <NewProjectButton
+                className={`${BUTTON} pointer-events-auto`}
+                testId="canvas-empty-project"
+                labelled
+              />
+            </>
+          ) : (
+            <p
+              className="text-text-muted max-w-sm px-4 text-center text-sm"
+              data-testid="no-projects"
+            >
+              {tr("You have no projects yet. {owner} decides which ones you can open.")}
+            </p>
+          )}
         </>
       )}
     </div>

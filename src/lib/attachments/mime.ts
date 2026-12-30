@@ -5,8 +5,9 @@
  * gets, the size the upload is refused at and the label the row falls back to all have to agree
  * on both sides, or a file passes the client check and dies at the bucket.
  *
- * The allow-list is the bucket's own (`20260916000017_storage_buckets.sql`:
- * `image/*`, `application/pdf`, `text/*`). Checking it here costs the user zero round trips.
+ * A pick that the app does not take fails here, before any round trip. What the *store* takes is a
+ * shorter list (`20261227000166_after_the_review.sql`): nothing that a browser would run. So a web page or an
+ * SVG that somebody attaches is stored as plain text (`storedMime`), and saved under its own name.
  */
 
 import { formatNumber } from "@/lib/format";
@@ -40,7 +41,7 @@ export function extensionForMime(mime: string): string {
   return EXTENSION_BY_MIME[baseMime(mime)] ?? "bin";
 }
 
-/** The bucket's `allowed_mime_types`, restated so a bad pick fails before the upload. */
+/** Images, texts and PDF. */
 export function isAllowedAttachmentMime(mime: string): boolean {
   const base = baseMime(mime);
   return base.startsWith("image/") || base.startsWith("text/") || base === "application/pdf";
@@ -59,16 +60,35 @@ const INLINE_MIMES: ReadonlySet<string> = new Set([
   "application/pdf",
 ]);
 
+/** The bucket's `allowed_mime_types`. Never a type that can carry script. */
+export const STORED_MIMES: ReadonlySet<string> = new Set([
+  ...INLINE_MIMES,
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "application/octet-stream",
+]);
+
+/** The type a file is stored under. The attachment's row keeps the one it came with. */
+export function storedMime(mime: string): string {
+  const base = baseMime(mime);
+  if (STORED_MIMES.has(base)) return base;
+  return base.startsWith("text/") || base === "image/svg+xml"
+    ? "text/plain"
+    : "application/octet-stream";
+}
+
 /**
- * The file name to download an attachment under, or `null` when it may open in a tab. The type is
- * the uploader's word, so only the short list above opens; the rest is saved, never displayed.
+ * The file name to download an attachment under, or `null` when it may open in a tab. Only the short
+ * list above opens; the rest, and a file of unknown type, is saved, never displayed.
  */
 export function forcedDownloadName(
   mime: string | null,
   label: string | null,
   storagePath: string,
 ): string | null {
-  if (INLINE_MIMES.has(baseMime(mime ?? ""))) return null;
+  // The whole value, not its first half: a browser reads "image/png;x,text/html" as HTML.
+  if (INLINE_MIMES.has((mime ?? "").trim().toLowerCase())) return null;
   const objectName = storagePath.split("/").at(-1) ?? "file";
   const name = attachmentLabel(label, objectName);
   const extension = objectName.includes(".") ? `.${objectName.split(".").at(-1)}` : "";

@@ -1,11 +1,14 @@
 /** The invented studio: one person, their agents, and the ten projects on the canvas. */
 import { OWNER_SLUG } from "@/lib/agents/owner";
 import { DEMO_OWNER_NAME } from "../constants";
+import { DEMO_PERSON_NAMES, isDemoPerson, type DemoPersonKey } from "../see-as";
 import type { Json, Row } from "../store/types";
 import { DAY, HOUR, seedId, seedRow, type SeedContext } from "./context";
 
 export const agentId = (key: AgentKey): string => seedId(`agent:${key}`);
 export const projectId = (key: ProjectKey): string => seedId(`project:${key}`);
+/** The account of one of the people who work here (`team.ts`). */
+export const personId = (key: DemoPersonKey): string => seedId(`person:${key}`);
 
 /* ---------------------------------------- agents ---------------------------------------- */
 
@@ -19,7 +22,11 @@ const AGENTS = [
   ["moss", "ai", "Moss", "Moss"],
   ["bramble", "ai", "Bramble", "Bramble"],
   ["laptop", "human", "Studio laptop", "Portátil do estúdio"],
-  ["noor", "human", "Noor", "Noor"],
+  // The four people who were let in (`team.ts`): each has an account, and tasks can be theirs.
+  ["noor", "human", DEMO_PERSON_NAMES.noor, DEMO_PERSON_NAMES.noor],
+  ["tamsin", "human", DEMO_PERSON_NAMES.tamsin, DEMO_PERSON_NAMES.tamsin],
+  ["idris", "human", DEMO_PERSON_NAMES.idris, DEMO_PERSON_NAMES.idris],
+  ["maeve", "human", DEMO_PERSON_NAMES.maeve, DEMO_PERSON_NAMES.maeve],
 ] as const;
 export type AgentKey = (typeof AGENTS)[number][0];
 
@@ -32,6 +39,7 @@ export const agentRows = ({ t, ago }: SeedContext): Row[] =>
       name: t(en, pt),
       kind,
       hermes_profile: kind === "ai" ? key : null,
+      profile_id: isDemoPerson(key) ? personId(key) : null,
       active: true,
       created_at: ago(200 * DAY),
     }),

@@ -34,6 +34,11 @@
  * the next authoritative snapshot when the action fails.
  */
 import { tr } from "@/i18n/work";
+import { ClosedPart } from "@/components/people/ClosedPart";
+import { ProjectAccess } from "@/components/people/ProjectAccess";
+import { ProjectMoney } from "@/components/people/ProjectMoney";
+import { useAccess, useIsOwner, useViewer } from "@/components/people/viewer-context";
+import { assignable } from "@/lib/people/viewer";
 import {
   useCallback,
   useEffect,
@@ -262,6 +267,8 @@ function draftTask(
     // The server resolves `undefined` to the project's primary repo; the draft cannot know
     // which that is, so it paints no pin until the snapshot comes back.
     repo_id: values.repo_id ?? null,
+    created_by: null,
+    edited_by: null,
     origin: "ui",
     source: null,
     external_ref: null,
@@ -313,6 +320,10 @@ export function SlideOverPanel({
   onClose,
 }: SlideOverPanelProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const viewer = useViewer();
+  const owner = useIsOwner();
+  const access = useAccess(project.id);
+  const mayAddTasks = access.work === "write";
   const [error, setError] = useState<string | null>(null);
   /** The multi-add composer, opened by the header button or by `n`. */
   const [quickOpen, setQuickOpen] = useState(false);
@@ -370,20 +381,24 @@ export function SlideOverPanel({
    * rather than on a global flag: the panel is full of text fields, and a shortcut that eats the
    * letter `n` inside a title would be worse than no shortcut at all.
    */
-  const handleShortcut = useCallback((event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
-    // React bubbles keys from a portalled dialog opened in the panel (share, lightbox)
-    // up to here; `n` on a button in that dialog is not aimed at the panel behind it.
-    if (!event.currentTarget.contains(event.target as Node)) return;
+  const handleShortcut = useCallback(
+    (event: ReactKeyboardEvent<HTMLElement>): void => {
+      if (!mayAddTasks) return;
+      if (event.key !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
+      // React bubbles keys from a portalled dialog opened in the panel (share, lightbox)
+      // up to here; `n` on a button in that dialog is not aimed at the panel behind it.
+      if (!event.currentTarget.contains(event.target as Node)) return;
 
-    const target = event.target as HTMLElement | null;
-    const tag = target?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-    if (target?.isContentEditable === true) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (target?.isContentEditable === true) return;
 
-    event.preventDefault();
-    setQuickOpen(true);
-  }, []);
+      event.preventDefault();
+      setQuickOpen(true);
+    },
+    [mayAddTasks],
+  );
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>): void => {
@@ -700,7 +715,12 @@ export function SlideOverPanel({
         <div className="slide-over__header">
           <div className="slide-over__title min-w-0">
             {/* The name is editable in place ("Renomear"); titles still wrap. */}
-            <ProjectTitle key={project.id} name={project.name} onRename={handleRename} />
+            <ProjectTitle
+              key={project.id}
+              name={project.name}
+              onRename={handleRename}
+              readOnly={!access.lead}
+            />
             {/* The phase rides next to the summary; a row read before migration 041
                 has no phase at all, and then nothing is drawn. */}
             {project.summary === null && !project.phase ? null : (
@@ -715,8 +735,16 @@ export function SlideOverPanel({
 
           <div className="slide-over__tools flex flex-wrap items-center gap-2">
             {/* A guest link for this whole project (docs/02 §5, scope `project`). */}
-            <ShareButton scope="project" projectId={project.id} name={project.name} />
-            <ArchiveProjectButton projectId={project.id} name={project.name} onArchived={onClose} />
+            {owner ? (
+              <>
+                <ShareButton scope="project" projectId={project.id} name={project.name} />
+                <ArchiveProjectButton
+                  projectId={project.id}
+                  name={project.name}
+                  onArchived={onClose}
+                />
+              </>
+            ) : null}
           </div>
 
           <div className="slide-over__close">
@@ -724,9 +752,11 @@ export function SlideOverPanel({
           </div>
 
           {/* The one button that must be impossible to miss. */}
-          <div className="slide-over__add" data-open={quickOpen ? "true" : undefined}>
-            <AddTasksButton open={quickOpen} block onClick={openComposer} />
-          </div>
+          {mayAddTasks ? (
+            <div className="slide-over__add" data-open={quickOpen ? "true" : undefined}>
+              <AddTasksButton open={quickOpen} block onClick={openComposer} />
+            </div>
+          ) : null}
         </div>
 
         {/* One flow below 60rem (the two columns are `display: contents` there, so the reading
@@ -781,139 +811,180 @@ export function SlideOverPanel({
               contextMd={notes.context_md}
               goalsMd={notes.goals_md}
               pending={notesBusy}
+              readOnly={!access.lead}
               onSave={handleNotes}
             />
 
             {/* ADR-0027 — who the project involves, and the conversations with them. */}
-            <ProjectCrm key={`crm:${project.id}`} projectId={project.id} />
+            {access.clients === "none" ? (
+              <ClosedPart part="clients" />
+            ) : (
+              <ProjectCrm key={`crm:${project.id}`} projectId={project.id} />
+            )}
 
-            {/* Floating tags this project belongs to. */}
-            <TagPicker projectId={project.id} tags={tags} projectTags={projectTags} />
-
-            {/* Boards group several projects under one title card. */}
-            <BoardPicker projectId={project.id} boards={boards} boardProjects={boardProjects} />
-
-            {/* The GitHub repos delegated tasks can be pinned to (ADR-0017). */}
-            <ProjectRepos projectId={project.id} />
-
-            {/* Related repos and sites (ADR-0008 §3). Loads its own rows. */}
-            <ProjectLinks projectId={project.id} />
-
-            {/* ADR-0021 D6 — the reports, versioned: in the identity column, listed without a click. */}
-            <section
-              aria-labelledby="slide-over-reports-title"
-              data-testid="slide-over-reports"
-              className="space-y-2"
-            >
-              <SectionLabel as="h3" id="slide-over-reports-title">
-                {tr("Reports")}
-              </SectionLabel>
-              <ReportsTab
-                key={project.id}
+            {access.money === "none" ? (
+              <ClosedPart part="money" />
+            ) : (
+              <ProjectMoney
+                key={`money:${project.id}`}
                 projectId={project.id}
-                agents={agents}
-                taskTitles={new Map(optimisticTasks.map((task) => [task.id, task.title]))}
-                onOpenTask={(taskId) => onSelectTask(taskId)}
+                reports={
+                  <ReportsTab
+                    money
+                    projectId={project.id}
+                    agents={agents}
+                    taskTitles={new Map(optimisticTasks.map((task) => [task.id, task.title]))}
+                    onOpenTask={(taskId) => onSelectTask(taskId)}
+                  />
+                }
               />
-            </section>
+            )}
 
-            {/* Timestamped notes with categories, tags and dictation (docs/01 §9.10). */}
-            <NotesPanel projectId={project.id} />
+            <ProjectAccess key={`access:${project.id}`} projectId={project.id} />
+
+            {/* Floating tags this project belongs to, and the boards that group several projects under one
+                title card. The owner files projects; the others see the tags on the canvas. */}
+            {owner ? (
+              <>
+                <TagPicker projectId={project.id} tags={tags} projectTags={projectTags} />
+                <BoardPicker projectId={project.id} boards={boards} boardProjects={boardProjects} />
+              </>
+            ) : null}
+
+            {access.docs === "none" ? (
+              <ClosedPart part="docs" />
+            ) : (
+              <>
+                {/* The GitHub repos delegated tasks can be pinned to (ADR-0017). */}
+                <ProjectRepos projectId={project.id} />
+
+                {/* Related repos and sites (ADR-0008 §3). Loads its own rows. */}
+                <ProjectLinks projectId={project.id} />
+
+                {/* ADR-0021 D6 — the reports, versioned: in the identity column, listed without a click. */}
+                <section
+                  aria-labelledby="slide-over-reports-title"
+                  data-testid="slide-over-reports"
+                  className="space-y-2"
+                >
+                  <SectionLabel as="h3" id="slide-over-reports-title">
+                    {tr("Reports")}
+                  </SectionLabel>
+                  <ReportsTab
+                    key={project.id}
+                    projectId={project.id}
+                    agents={agents}
+                    taskTitles={new Map(optimisticTasks.map((task) => [task.id, task.title]))}
+                    onOpenTask={(taskId) => onSelectTask(taskId)}
+                  />
+                </section>
+
+                {/* Timestamped notes with categories, tags and dictation (docs/01 §9.10). */}
+                <NotesPanel projectId={project.id} />
+              </>
+            )}
 
             {/* How the node is painted on the canvas is configuration, not content:
                 the cover, active/paused, the cover opacity and "repor tamanho"
                 sit last and folded. A native <details>, so the open state is announced. */}
-            <details className="slide-over__appearance" data-testid="node-appearance">
-              <summary className="slide-over__appearance-summary control-sm text-text hover:text-teal focus-visible:ring-teal inline-flex cursor-pointer items-center gap-2 rounded-control text-sm font-medium outline-none focus-visible:ring-2">
-                <span aria-hidden="true" className="slide-over__appearance-caret">
-                  ▸
-                </span>
-                {tr("Node appearance")}
-              </summary>
-              <div className="mt-3 space-y-5">
-                {/* The cover the canvas node paints as its texture. */}
-                <CoverUpload projectId={project.id} coverThumbPath={project.cover_thumb_path} />
+            {owner ? (
+              <details className="slide-over__appearance" data-testid="node-appearance">
+                <summary className="slide-over__appearance-summary control-sm text-text hover:text-teal focus-visible:ring-teal inline-flex cursor-pointer items-center gap-2 rounded-control text-sm font-medium outline-none focus-visible:ring-2">
+                  <span aria-hidden="true" className="slide-over__appearance-caret">
+                    ▸
+                  </span>
+                  {tr("Node appearance")}
+                </summary>
+                <div className="mt-3 space-y-5">
+                  {/* The cover the canvas node paints as its texture. */}
+                  <CoverUpload projectId={project.id} coverThumbPath={project.cover_thumb_path} />
 
-                {/* Active/pausado, cover opacity, and "repor tamanho" when a manual
+                  {/* Active/pausado, cover opacity, and "repor tamanho" when a manual
                     size is stored. */}
-                <NodeStyleControls
-                  kind="project"
-                  id={project.id}
-                  status={project.status}
-                  coverOpacity={project.cover_opacity}
-                  // `typeof … === "number"` rather than `!== null`: a row read before the
-                  // 20260917000025 migration is applied has no `node_size` at all (undefined).
-                  hasSizeOverride={typeof project.node_size === "number"}
-                  hasCover={project.cover_thumb_path !== null || project.cover_path !== null}
-                />
-              </div>
-            </details>
+                  <NodeStyleControls
+                    kind="project"
+                    id={project.id}
+                    status={project.status}
+                    coverOpacity={project.cover_opacity}
+                    // `typeof … === "number"` rather than `!== null`: a row read before the
+                    // 20260917000025 migration is applied has no `node_size` at all (undefined).
+                    hasSizeOverride={typeof project.node_size === "number"}
+                    hasCover={project.cover_thumb_path !== null || project.cover_path !== null}
+                  />
+                </div>
+              </details>
+            ) : null}
           </div>
 
           {/* The work: the one task list (the owner + agents), its composer and its numbers. */}
           <section
-            aria-labelledby="slide-over-tasks-title"
+            aria-labelledby={access.work === "none" ? undefined : "slide-over-tasks-title"}
             className="slide-over__col slide-over__col--right"
             data-testid="slide-over-right"
           >
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h3 id="slide-over-tasks-title" className="text-text text-base font-semibold">
-                  {tr("Tasks")}
-                </h3>
-                {counts.length === 0 ? null : (
-                  <p
-                    data-testid="slide-over-counts"
-                    className="text-text-muted flex flex-wrap gap-x-4 gap-y-1 text-sm"
-                  >
-                    {counts.map((count) => (
-                      <span key={count.key} data-count={count.key}>
-                        <span className={cx("font-semibold tabular-nums", count.tone)}>
-                          {count.value}
-                        </span>{" "}
-                        {count.label(count.value)}
-                      </span>
-                    ))}
+            {access.work === "none" ? (
+              <ClosedPart part="work" />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h3 id="slide-over-tasks-title" className="text-text text-base font-semibold">
+                    {tr("Tasks")}
+                  </h3>
+                  {counts.length === 0 ? null : (
+                    <p
+                      data-testid="slide-over-counts"
+                      className="text-text-muted flex flex-wrap gap-x-4 gap-y-1 text-sm"
+                    >
+                      {counts.map((count) => (
+                        <span key={count.key} data-count={count.key}>
+                          <span className={cx("font-semibold tabular-nums", count.tone)}>
+                            {count.value}
+                          </span>{" "}
+                          {count.label(count.value)}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                </div>
+
+                {/* One add-task entry point: "Adicionar tarefas" in the header
+                  opens the multi-add composer here. Editing uses `TaskForm` from the detail. */}
+                {quickOpen ? (
+                  <QuickAddTasks
+                    agents={assignable(viewer, agents)}
+                    pending={quickBusy}
+                    onSubmit={handleQuickCreate}
+                    onClose={() => setQuickOpen(false)}
+                  />
+                ) : null}
+
+                {error === null ? null : (
+                  <p role="alert" className="text-terracotta text-sm">
+                    {error}
                   </p>
                 )}
-              </div>
 
-              {/* One add-task entry point: "Adicionar tarefas" in the header
-                  opens the multi-add composer here. Editing uses `TaskForm` from the detail. */}
-              {quickOpen ? (
-                <QuickAddTasks
+                <TaskList
+                  tasks={optimisticTasks}
                   agents={agents}
-                  pending={quickBusy}
-                  onSubmit={handleQuickCreate}
-                  onClose={() => setQuickOpen(false)}
+                  actions={actions}
+                  selectedTaskId={selectedTaskId}
+                  onSelectTask={onSelectTask}
+                  busyTaskIds={busyTasks}
+                  mayAdd={mayAddTasks}
+                  // An empty project offers the same action as its empty state.
+                  emptyAction={
+                    quickOpen || !mayAddTasks ? null : (
+                      <AddTasksButton
+                        open={quickOpen}
+                        testId="add-tasks-empty"
+                        onClick={() => setQuickOpen(true)}
+                      />
+                    )
+                  }
                 />
-              ) : null}
-
-              {error === null ? null : (
-                <p role="alert" className="text-terracotta text-sm">
-                  {error}
-                </p>
-              )}
-
-              <TaskList
-                tasks={optimisticTasks}
-                agents={agents}
-                actions={actions}
-                selectedTaskId={selectedTaskId}
-                onSelectTask={onSelectTask}
-                busyTaskIds={busyTasks}
-                // An empty project offers the same action as its empty state.
-                emptyAction={
-                  quickOpen ? null : (
-                    <AddTasksButton
-                      open={quickOpen}
-                      testId="add-tasks-empty"
-                      onClick={() => setQuickOpen(true)}
-                    />
-                  )
-                }
-              />
-            </div>
+              </div>
+            )}
           </section>
         </div>
       </div>

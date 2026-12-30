@@ -19,6 +19,7 @@
  * keeps the width of the column; loading, failed and empty are three different states.
  */
 import { tr } from "@/i18n/work";
+import { useAccess, useIsOwner } from "@/components/people/viewer-context";
 import { useCallback, useEffect, useState } from "react";
 import {
   addProjectLink,
@@ -97,6 +98,8 @@ export function ProjectLinks({ projectId }: ProjectLinksProps) {
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
+  const owner = useIsOwner();
+  const mayWrite = useAccess(projectId).docs === "write";
   const [editing, setEditing] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
   /** A failed read is not "no links". */
@@ -197,15 +200,17 @@ export function ProjectLinks({ projectId }: ProjectLinksProps) {
     <section data-testid="project-links" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <SectionLabel as="h3">{tr("Links ({count})", { count: links.length })}</SectionLabel>
-        <button
-          type="button"
-          className={BUTTON_QUIET}
-          aria-expanded={adding}
-          disabled={busy}
-          onClick={() => setAdding((open) => !open)}
-        >
-          {adding ? tr("Cancel") : tr("Add")}
-        </button>
+        {mayWrite ? (
+          <button
+            type="button"
+            className={BUTTON_QUIET}
+            aria-expanded={adding}
+            disabled={busy}
+            onClick={() => setAdding((open) => !open)}
+          >
+            {adding ? tr("Cancel") : tr("Add")}
+          </button>
+        ) : null}
       </div>
 
       {load === "loading" ? <Skeleton lines={2} label={tr("Loading the links")} /> : null}
@@ -232,7 +237,9 @@ export function ProjectLinks({ projectId }: ProjectLinksProps) {
 
       {load === "ready" && links.length === 0 && !busy ? (
         <p className="text-text-muted text-sm">
-          {tr("No links. Add this project's website, repository or a document with Add.")}
+          {mayWrite
+            ? tr("No links. Add this project's website, repository or a document with Add.")
+            : tr("No links.")}
         </p>
       ) : null}
 
@@ -308,58 +315,60 @@ export function ProjectLinks({ projectId }: ProjectLinksProps) {
                   ) : null}
 
                   {/* The actions sit under the name, so the name keeps the column's width. */}
-                  <div className="-ml-2 mt-1 flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      className={ROW_ACTION}
-                      aria-label={tr("Move {name} up", { name })}
-                      disabled={busy || index === 0}
-                      onClick={() => move(index, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className={ROW_ACTION}
-                      aria-label={tr("Move {name} down", { name })}
-                      disabled={busy || index === links.length - 1}
-                      onClick={() => move(index, 1)}
-                    >
-                      ↓
-                    </button>
-                    {link.kind === "github" ? (
+                  {mayWrite ? (
+                    <div className="-ml-2 mt-1 flex flex-wrap items-center gap-1">
                       <button
                         type="button"
                         className={ROW_ACTION}
-                        aria-label={tr("Refresh data for {name}", { name })}
-                        disabled={busy}
-                        onClick={() => void run(() => refreshGithubMeta(link.id))}
+                        aria-label={tr("Move {name} up", { name })}
+                        disabled={busy || index === 0}
+                        onClick={() => move(index, -1)}
                       >
-                        ↻
+                        ↑
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={ROW_ACTION}
-                      aria-label={tr("Edit {name}", { name })}
-                      disabled={busy}
-                      onClick={() => {
-                        setEditing((current) => (current === link.id ? null : link.id));
-                        setEditLabel(link.label ?? "");
-                      }}
-                    >
-                      {tr("Edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className={ROW_ACTION}
-                      aria-label={tr("Remove {name}", { name })}
-                      disabled={busy}
-                      onClick={() => void run(() => deleteProjectLink(link.id))}
-                    >
-                      {tr("Remove")}
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        className={ROW_ACTION}
+                        aria-label={tr("Move {name} down", { name })}
+                        disabled={busy || index === links.length - 1}
+                        onClick={() => move(index, 1)}
+                      >
+                        ↓
+                      </button>
+                      {link.kind === "github" && owner ? (
+                        <button
+                          type="button"
+                          className={ROW_ACTION}
+                          aria-label={tr("Refresh data for {name}", { name })}
+                          disabled={busy}
+                          onClick={() => void run(() => refreshGithubMeta(link.id))}
+                        >
+                          ↻
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={ROW_ACTION}
+                        aria-label={tr("Edit {name}", { name })}
+                        disabled={busy}
+                        onClick={() => {
+                          setEditing((current) => (current === link.id ? null : link.id));
+                          setEditLabel(link.label ?? "");
+                        }}
+                      >
+                        {tr("Edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className={ROW_ACTION}
+                        aria-label={tr("Remove {name}", { name })}
+                        disabled={busy}
+                        onClick={() => void run(() => deleteProjectLink(link.id))}
+                      >
+                        {tr("Remove")}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </li>
             );

@@ -4,7 +4,9 @@ const getAdminUser = vi.fn();
 const createServiceClient = vi.fn();
 const revalidatePath = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
+const mayUseTask = vi.fn(async () => true);
+vi.mock("@/lib/people/task-gate", () => ({ mayUseTask }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
@@ -67,7 +69,7 @@ function mockService() {
       data: { signedUrl: `https://signed.test/${path}` },
       error: null,
     })),
-    list: vi.fn(async () => ({
+    list: vi.fn(async (): Promise<Result> => ({
       data: [{ name: `${ATTACHMENT}.webp` }, { name: `${ATTACHMENT}.thumb.webp` }],
       error: null,
     })),
@@ -414,6 +416,13 @@ describe("deleteAttachment", () => {
 describe("signedAttachmentUrl", () => {
   it("signs both objects for an hour", async () => {
     const { results, storage } = mockService();
+    storage.list.mockResolvedValue({
+      data: [
+        { name: "a.webp", metadata: { mimetype: "image/webp" } },
+        { name: "a.thumb.webp", metadata: { mimetype: "image/webp" } },
+      ],
+      error: null,
+    });
     results.push({
       data: {
         id: ATTACHMENT,
@@ -435,19 +444,47 @@ describe("signedAttachmentUrl", () => {
     expect(storage.createSignedUrl).toHaveBeenCalledWith("tasks/a.webp", 3600);
   });
 
-  // The type is the uploader's word: an HTML or SVG file must never open as a page.
+  // An HTML or SVG file must never open as a page, whatever the row calls it: the store knows the type.
   it.each([
     ["text/html", "tasks/a.html", "Contrato", "Contrato.html"],
     ["image/svg+xml", "tasks/a.svg", "logo.svg", "logo.svg"],
+    ["image/svg+xml", "tasks/a.pdf", "Contrato", "Contrato.pdf"],
+    ["image/png;x,text/html", "tasks/a.png", "Planta", "Planta.png"],
     [null, "tasks/a.bin", null, "a.bin"],
-  ])("signs %s as a download", async (mime, path, label, name) => {
+  ])("signs a stored %s as a download (%s)", async (mimetype, path, label, name) => {
     const { results, storage } = mockService();
+    storage.list.mockResolvedValue({
+      data: [{ name: path.slice("tasks/".length), metadata: { mimetype } }],
+      error: null,
+    });
     results.push({
-      data: { id: ATTACHMENT, label, mime, storage_path: path, thumb_path: null },
+      data: {
+        id: ATTACHMENT,
+        label,
+        mime: "application/pdf",
+        storage_path: path,
+        thumb_path: path,
+      },
       error: null,
     });
     await signedAttachmentUrl(ATTACHMENT);
-    expect(storage.createSignedUrl).toHaveBeenCalledWith(path, 3600, { download: name });
+    expect(storage.createSignedUrl.mock.calls).toEqual([
+      [path, 3600, { download: name }],
+      [path, 3600, { download: name }],
+    ]);
+  });
+
+  it("signs a download when the store does not answer", async () => {
+    const { results, storage } = mockService();
+    storage.list.mockResolvedValue({ data: null, error: { message: "down" } });
+    results.push({
+      data: { id: ATTACHMENT, label: "Planta", storage_path: "tasks/a.pdf", thumb_path: null },
+      error: null,
+    });
+    await signedAttachmentUrl(ATTACHMENT);
+    expect(storage.createSignedUrl).toHaveBeenCalledWith("tasks/a.pdf", 3600, {
+      download: "Planta.pdf",
+    });
   });
 
   it("returns nulls rather than failing when there is nothing to sign", async () => {
@@ -470,5 +507,93 @@ describe("signedAttachmentUrl", () => {
 
     getAdminUser.mockResolvedValue(null);
     expect((await signedAttachmentUrl(ATTACHMENT)).ok).toBe(false);
+  });
+});
+
+describe("another person (ADR-0032 D7)", () => {
+  const ANA = { id: "ana", email: "ana@example.com", role: "member", name: "Ana" };
+  const upload = {
+    kind: "image",
+    mime: "image/webp",
+    size: 1000,
+    label: "x.webp",
+  } as const;
+
+  beforeEach(() => {
+    getAdminUser.mockResolvedValue(ANA);
+    mayUseTask.mockResolvedValue(true);
+  });
+
+  it("gets a link that cannot replace a file that is already there", async () => {
+    const { results, storage } = mockService();
+    results.push({ data: { id: TASK }, error: null }); // the task lookup
+    results.push({ data: { id: ATTACHMENT }, error: null }); // the inserted row
+
+    await createAttachmentUploadUrl(TASK, upload);
+    expect(storage.createSignedUploadUrl).toHaveBeenCalledTimes(2);
+    for (const call of storage.createSignedUploadUrl.mock.calls as unknown[][]) {
+      expect(call[1]).toEqual({ upsert: false });
+    }
+  });
+
+  it("has no link to a file before it was committed, nor to one of a type the store does not take", async () => {
+    const stored = (over: object, mimetype: string) => {
+      const { results, storage } = mockService();
+      storage.list.mockResolvedValue({
+        data: [{ name: "a.pdf", metadata: { mimetype } }],
+        error: null,
+      });
+      results.push({
+        data: {
+          id: ATTACHMENT,
+          label: "Contrato",
+          storage_path: "tasks/a.pdf",
+          thumb_path: null,
+          size_bytes: 10,
+          created_by: "person:ana",
+          ...over,
+        },
+        error: null,
+      });
+    };
+    const none = { ok: true, url: null, thumbUrl: null };
+    // The upload link outlives the access of whoever got it.
+    stored({ size_bytes: 0 }, "application/pdf");
+    expect(await signedAttachmentUrl(ATTACHMENT)).toEqual(none);
+    for (const type of ["text/html", "image/svg+xml", "image/png;x,text/html"]) {
+      stored({}, type);
+      expect(await signedAttachmentUrl(ATTACHMENT), type).toEqual(none);
+    }
+    stored({}, "application/pdf");
+    expect(await signedAttachmentUrl(ATTACHMENT)).toMatchObject({
+      url: "https://signed.test/tasks/a.pdf",
+    });
+    // What the owner attached before stays as it was: saved, not shown.
+    stored({ created_by: "admin" }, "text/html");
+    expect(await signedAttachmentUrl(ATTACHMENT)).toMatchObject({
+      url: "https://signed.test/tasks/a.pdf",
+    });
+  });
+
+  it("starts a file at 0 bytes, which only the commit changes", async () => {
+    const { results, calls } = mockService();
+    results.push({ data: { id: TASK }, error: null }, { data: { id: ATTACHMENT }, error: null });
+    await createAttachmentUploadUrl(TASK, upload);
+    expect(calls.insert[0]).toMatchObject({ size_bytes: 0, created_by: "person:ana" });
+  });
+
+  it("never gets as far as the service key when the task is not theirs", async () => {
+    mayUseTask.mockResolvedValue(false);
+    for (const result of [
+      await listTaskAttachments(TASK),
+      await createAttachmentUploadUrl(TASK, upload),
+      await commitAttachment(ATTACHMENT, { size_bytes: 1000 }),
+      await addUrlAttachment(TASK, { url: "https://example.com/x" }),
+      await deleteAttachment(ATTACHMENT),
+      await signedAttachmentUrl(ATTACHMENT),
+    ]) {
+      expect(result).toMatchObject({ ok: false, error: { code: "not_found" } });
+    }
+    expect(createServiceClient).not.toHaveBeenCalled();
   });
 });

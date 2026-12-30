@@ -4,7 +4,8 @@
  * `/api/*` is outside the proxy matcher, so every handler gates itself here: session → admin →
  * the 7-day email-OTP mark (the same check the proxy applies to pages; without it a session whose
  * code has expired could still drive an unsandboxed agent). Writes also refuse `Sec-Fetch-Site:
- * cross-site` (the session cookies are `SameSite=Lax` already; this is the belt).
+ * cross-site` (the session cookies are `SameSite=Lax` already; this is the belt) and `same-site`
+ * (which those cookies do travel with).
  */
 import "server-only";
 
@@ -114,14 +115,16 @@ export type AtlasGate =
   | { readonly ok: false; readonly response: NextResponse };
 
 /**
- * The gate of every `/api/atlas/*` handler. `write: true` (POST/PATCH/DELETE) also refuses a
- * cross-site request. `now` is injectable for tests.
+ * The gate of every `/api/atlas/*` handler. `write: true` (POST/PATCH/DELETE) also refuses a request
+ * that a browser sends from another origin, a sibling address of the same site included: the file store
+ * has one, and other people put files there. `now` is injectable for tests.
  */
 export async function requireAtlasAdmin(
   request: Request,
   options: { readonly write?: boolean; readonly now?: number } = {},
 ): Promise<AtlasGate> {
-  if (options.write === true && request.headers.get("sec-fetch-site") === "cross-site") {
+  const from = request.headers.get("sec-fetch-site") ?? "none";
+  if (options.write === true && from !== "same-origin" && from !== "none") {
     return { ok: false, response: atlasJsonError("forbidden") };
   }
 

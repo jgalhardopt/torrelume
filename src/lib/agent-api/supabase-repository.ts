@@ -37,7 +37,8 @@ import {
 
 const PROJECT_COLUMNS = "id, slug, name, summary, context_md, goals_md, status, archived_at";
 const AGENT_COLUMNS = "id, slug, kind, name, hermes_profile, created_at";
-const NOTIFICATION_COLUMNS = "id, task_id, verdict, summary, action, created_at";
+const NOTIFICATION_COLUMNS =
+  "id, task_id, verdict, summary, action, created_at, task:tasks(edited_by)";
 
 /** Postgrest `in` list literal: `("done","cancelled")`. */
 const inList = (values: readonly string[]): string => `(${values.join(",")})`;

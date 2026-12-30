@@ -46,6 +46,8 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL,
+    // A gateway with a certificate of its own (e2e/README.md): Node reads this variable, the browser does not.
+    ignoreHTTPSErrors: process.env.NODE_EXTRA_CA_CERTS !== undefined,
     trace: "on-first-retry",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

@@ -6,7 +6,7 @@
  *
  * | origin    | source                     | creator                          |
  * | --------- | -------------------------- | -------------------------------- |
- * | `ui`      | —                          | the owner (the admin UI)              |
+ * | `ui`      | —                          | the owner, or the person in `created_by` |
  * | `mcp`     | `agent:<slug>`             | the agent              |
  * | `hermes`  | `hermes:<profile>` / name  | the Hermes worker                |
  * | `atlas`   | —                          | Atlas                            |
@@ -19,13 +19,15 @@
  * An origin this module does not know yet (a later version's) reads `agent:<slug>` from the
  * source when it is there, otherwise it is shown as the system: never as the owner.
  *
- * The "só meus / só agentes / todos" filter: `mine` = the owner; `agents` = agents and Atlas. Guests,
+ * The "só meus / só agentes / todos" filter: `mine` = whoever is looking; `agents` = agents and Atlas. Guests,
  * integrations and the system appear only under `all`.
  */
 import { tr } from "@/i18n/work";
+import type { PeopleNames } from "@/lib/people/viewer";
 import type { TaskRow } from "./sort";
 
-export type TaskCreatorKind = "owner" | "agent" | "atlas" | "guest" | "integration" | "system";
+export type TaskCreatorKind =
+  "owner" | "person" | "agent" | "atlas" | "guest" | "integration" | "system";
 
 export interface TaskCreator {
   readonly kind: TaskCreatorKind;
@@ -46,6 +48,7 @@ export const CREATOR_FILTER_LABEL: Readonly<Record<CreatorFilter, string>> = {
 /** Accessible sentence for the chip ("Created by the owner"). */
 export const CREATOR_KIND_LABEL: Readonly<Record<TaskCreatorKind, string>> = {
   owner: tr("{owner}"),
+  person: tr("colleague"),
   agent: tr("agent"),
   atlas: "Atlas",
   guest: tr("guest"),
@@ -68,11 +71,17 @@ function suffixOf(source: string, prefix: "agent:" | "hermes:"): string | null {
   return rest.length > 0 ? rest : null;
 }
 
-export function taskCreator(task: Pick<TaskRow, "origin" | "source">): TaskCreator {
+/** `created_by` is the person who made the task in the app, when it was not the owner (ADR-0032). */
+export type CreatorFacts = Pick<TaskRow, "origin" | "source"> &
+  Partial<Pick<TaskRow, "created_by">>;
+
+export function taskCreator(task: CreatorFacts, names: PeopleNames = {}): TaskCreator {
   const source = task.source?.trim() ?? "";
   switch (task.origin) {
     case "ui":
-      return { kind: "owner", label: tr("{owner}") };
+      return task.created_by
+        ? { kind: "person", label: names[task.created_by] ?? tr("colleague") }
+        : { kind: "owner", label: tr("{owner}") };
     case "share":
       return { kind: "guest", label: tr("guest") };
     case "atlas":
@@ -105,11 +114,14 @@ export function taskCreator(task: Pick<TaskRow, "origin" | "source">): TaskCreat
 }
 
 export function matchesCreatorFilter(
-  task: Pick<TaskRow, "origin" | "source">,
+  task: CreatorFacts,
   filter: CreatorFilter,
+  /** The profile of whoever looks, when it is not the owner: "Only mine" is then theirs. */
+  me: string | null = null,
 ): boolean {
   if (filter === "all") return true;
   const { kind } = taskCreator(task);
+  if (filter === "mine" && me !== null) return task.created_by === me;
   return filter === "mine" ? kind === "owner" : kind === "agent" || kind === "atlas";
 }
 

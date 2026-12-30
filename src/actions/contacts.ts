@@ -36,7 +36,7 @@ import {
 import { dbErrorMessage } from "@/lib/db/error-message";
 import type { TablesUpdate } from "@/lib/db/types";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 
 import type { ConversationRow, CreateResult, PersonEmail } from "./crm";
 import type { ActionResult } from "./projects";
@@ -190,7 +190,7 @@ const orgWriteError = (error: { code?: string; message?: string }): string =>
  * aggregates turned on, and the embed is per person, so the row cap cannot cut it short.
  */
 export async function listDirectory(): Promise<DirectoryResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const supabase = await createClient();
 
   const [people, orgs] = await Promise.all([
@@ -265,7 +265,7 @@ export async function listDirectory(): Promise<DirectoryResult> {
  * leave only this person on each row).
  */
 export async function getContact(id: string): Promise<GetContactResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) return fail("not_found", tr("Person not found."));
   const contactId = parsed.data;
@@ -435,7 +435,7 @@ export async function deleteContact(id: string): Promise<ActionResult> {
 /* -------------------------------------------------------------------------- */
 
 export async function getOrganization(id: string): Promise<GetOrganizationResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) return fail("not_found", tr("Organization not found."));
   const supabase = await createClient();
@@ -482,7 +482,7 @@ export async function getOrganization(id: string): Promise<GetOrganizationResult
 }
 
 export async function createOrganization(input: OrganizationInput): Promise<CreateResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = organizationInputSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error, tr("Invalid organization."));
   const value = parsed.data;
@@ -509,7 +509,7 @@ export async function updateOrganization(
   id: string,
   patch: OrganizationPatchInput,
 ): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const idParsed = uuidSchema.safeParse(id);
   const parsed = organizationPatchSchema.safeParse(patch);
   if (!idParsed.success) return fail("validation_failed", tr("Invalid organization."));

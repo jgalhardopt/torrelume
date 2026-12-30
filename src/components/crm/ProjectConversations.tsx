@@ -15,6 +15,8 @@
  */
 import { timeZone } from "@/i18n/config";
 import { tr } from "@/i18n/crm";
+import { useAccess, useViewer } from "@/components/people/viewer-context";
+import { makerOf } from "@/lib/people/viewer";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
@@ -84,6 +86,7 @@ export function ProjectConversations({
   subscribeLive,
 }: ProjectConversationsProps) {
   const id = useId();
+  const mayWrite = useAccess(projectId).clients === "write";
   const [talks, setTalks] = useState<readonly ConversationRow[]>([]);
   const [events, setEvents] = useState<readonly ProjectEventRow[]>([]);
   const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
@@ -149,17 +152,19 @@ export function ProjectConversations({
         <SectionLabel as="h3" id={`${id}-title`}>
           {tr("Conversations ({count})", { count: talks.length })}
         </SectionLabel>
-        <button
-          type="button"
-          className={logging ? BUTTON_QUIET : BUTTON_PRIMARY}
-          aria-expanded={logging}
-          onClick={() => {
-            setNotice(null);
-            setLogging((open) => !open);
-          }}
-        >
-          {logging ? tr("Cancel") : tr("Log call")}
-        </button>
+        {mayWrite ? (
+          <button
+            type="button"
+            className={logging ? BUTTON_QUIET : BUTTON_PRIMARY}
+            aria-expanded={logging}
+            onClick={() => {
+              setNotice(null);
+              setLogging((open) => !open);
+            }}
+          >
+            {logging ? tr("Cancel") : tr("Log call")}
+          </button>
+        ) : null}
       </div>
 
       {logging ? (
@@ -201,7 +206,7 @@ export function ProjectConversations({
       {load === "ready" && entries.length === 0 && !logging ? (
         <EmptyState
           title={tr("No conversations yet.")}
-          description={tr("Log a call, meeting or visit.")}
+          description={mayWrite ? tr("Log a call, meeting or visit.") : undefined}
         />
       ) : null}
 
@@ -288,6 +293,10 @@ export function ConversationItem({
   onSave,
   onDelete,
 }: ConversationItemProps) {
+  const viewer = useViewer();
+  const maker = makerOf(viewer);
+  // A conversation is corrected by whoever logged it, and by the owner. Mail is the owner's.
+  const mayChange = maker === null || row.created_by === maker;
   if (editing) {
     return (
       <li className="py-2">
@@ -341,17 +350,21 @@ export function ConversationItem({
       ) : null}
       <div className="flex gap-1">
         {/* A linked email opens in Correio (found again by its Message-ID). */}
-        {row.kind === "email" && row.mail_account_id ? (
+        {maker === null && row.kind === "email" && row.mail_account_id ? (
           <Link className={ROW_ACTION} href={`/correio?interacao=${encodeURIComponent(row.id)}`}>
             {tr("Open in Mail")}
           </Link>
         ) : null}
-        <button type="button" className={ROW_ACTION} disabled={busy} onClick={onStartEdit}>
-          {tr("Fix")}
-        </button>
-        <button type="button" className={ROW_ACTION} disabled={busy} onClick={onDelete}>
-          {row.kind === "email" ? tr("Unlink") : tr("Delete")}
-        </button>
+        {mayChange ? (
+          <>
+            <button type="button" className={ROW_ACTION} disabled={busy} onClick={onStartEdit}>
+              {tr("Fix")}
+            </button>
+            <button type="button" className={ROW_ACTION} disabled={busy} onClick={onDelete}>
+              {row.kind === "email" ? tr("Unlink") : tr("Delete")}
+            </button>
+          </>
+        ) : null}
       </div>
     </li>
   );

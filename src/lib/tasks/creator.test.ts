@@ -59,3 +59,22 @@ describe("matchesCreatorFilter", () => {
     expect(parseCreatorFilter(null)).toBe("all");
   });
 });
+
+describe("a task that another person made (ADR-0032)", () => {
+  const ana = "aaaaaaaa-0000-4000-8000-00000000000a";
+  const hers = { origin: "ui", source: null, created_by: ana } as const;
+  const his = { origin: "ui", source: null, created_by: null } as const;
+
+  it("names them, never the owner", () => {
+    expect(taskCreator(hers, { [ana]: "Ana" })).toEqual({ kind: "person", label: "Ana" });
+    expect(taskCreator(hers)).toEqual({ kind: "person", label: "colega" });
+    expect(taskCreator(his, { [ana]: "Ana" }).kind).toBe("owner");
+  });
+
+  it("is under Only mine for whoever made it", () => {
+    expect(matchesCreatorFilter(hers, "mine")).toBe(false);
+    expect(matchesCreatorFilter(hers, "mine", ana)).toBe(true);
+    expect(matchesCreatorFilter(his, "mine", ana)).toBe(false);
+    expect(matchesCreatorFilter(his, "mine")).toBe(true);
+  });
+});

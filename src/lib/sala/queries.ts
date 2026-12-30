@@ -102,6 +102,8 @@ function toSalaTask(row: TaskColumns): SalaTask {
     external_ref: null,
     idempotency_key: null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     sort_order: 0,
     started_at: null,
     completed_at: null,

@@ -2,16 +2,19 @@ import { tr } from "@/i18n/common";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
+import { ViewerProvider } from "@/components/people/viewer-context";
 import { AdminShell } from "@/components/shell/AdminShell";
 import { CONTENT_ID } from "@/components/shell/content-id";
 import { AtlasSetupProvider } from "@/components/shell/setup-context";
 import { atlasSetup } from "@/lib/atlas/configured";
 import { adminEmailOrUndefined, hasPublicSupabaseEnv } from "@/lib/supabase/env";
-import { getAdminUser, getSessionUser } from "@/lib/supabase/session";
+import { loadViewer } from "@/lib/people/load-viewer";
+import { getPerson, getSessionUser } from "@/lib/supabase/session";
 
 /**
- * Shell for the `(admin)` routes, behind the admin gate every page in this group
- * relies on.
+ * Shell for every page but the home page, for whoever may use the app: the owner, or a person the
+ * owner let in (ADR-0032). The pages of `(admin)` are the owner's, and that group's own layout is their
+ * gate; the others show what the reader's own session returns.
  *
  * The shell is the home page's: one top bar (Sala, Lista, Canvas, Aprovações,
  * Inbox, Mais; search; Novo) and, on a phone, the bottom tab bar. It replaces the wordmark plus
@@ -26,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * `next build` runs without any of the real values (docs/00 §7: secrets live in the hosting panel), so
- * this checks the public env before ever calling `getAdminUser()` — same guard as
+ * this checks the public env before ever calling `getPerson()` — same guard as
  * `src/app/page.tsx` — instead of letting the first `required()` read throw.
  */
 function NotConfigured() {
@@ -46,7 +49,7 @@ function NotConfigured() {
   );
 }
 
-export default async function AdminLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function AppLayout({ children }: Readonly<{ children: ReactNode }>) {
   const configured = hasPublicSupabaseEnv() && adminEmailOrUndefined() !== undefined;
 
   if (!configured) {
@@ -59,20 +62,22 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
     );
   }
 
-  const admin = await getAdminUser();
-  if (admin === null) {
-    // A valid but non-admin session is a 403; no session at all is a login (docs/00 §6).
+  const person = await getPerson();
+  if (person === null) {
+    // A session without access is a 403; no session at all is a login (docs/00 §6).
     redirect((await getSessionUser()) === null ? "/login" : "/403");
   }
 
   return (
     <AtlasSetupProvider value={atlasSetup()}>
-      <AdminShell>
-        {/* `SkipLink` lands here; -1 so a script can focus it, Tab never stops on it. */}
-        <main id={CONTENT_ID} tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
-          {children}
-        </main>
-      </AdminShell>
+      <ViewerProvider value={await loadViewer(person)}>
+        <AdminShell>
+          {/* `SkipLink` lands here; -1 so a script can focus it, Tab never stops on it. */}
+          <main id={CONTENT_ID} tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
+            {children}
+          </main>
+        </AdminShell>
+      </ViewerProvider>
     </AtlasSetupProvider>
   );
 }

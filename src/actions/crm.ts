@@ -38,6 +38,7 @@ import {
   type NewProjectContactInput,
 } from "@/lib/crm/schema";
 import {
+  EMAIL_TAKEN,
   emailsOwnedByOthers,
   fail,
   firstMessage,
@@ -50,7 +51,7 @@ import {
 } from "@/lib/crm/action-kit";
 import { dbErrorMessage } from "@/lib/db/error-message";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getPerson } from "@/lib/supabase/session";
 
 import type { ActionResult } from "./projects";
 
@@ -162,7 +163,7 @@ async function clearPrimary(supabase: Supabase, projectId: string): Promise<stri
 
 /** The people of one project: the principal first, then by name. */
 export async function listProjectPeople(projectId: string): Promise<ListPeopleResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(projectId);
   if (!parsed.success) return fail("validation_failed", tr("Invalid project."));
 
@@ -203,7 +204,7 @@ export async function listProjectPeople(projectId: string): Promise<ListPeopleRe
 
 /** People to pick from (name or email contains `query`), archived left out; at most 10. */
 export async function searchContacts(query: string): Promise<SearchContactsResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = z.string().trim().min(1).max(80).safeParse(query);
   if (!parsed.success) return { ok: true, contacts: [] };
   // PostgREST pattern: `%` and `_` typed by the owner are literal characters, not wildcards.
@@ -256,7 +257,8 @@ export async function searchContacts(query: string): Promise<SearchContactsResul
 
 /** A new person, straight into a project ("Nova pessoa" in Pessoas). */
 export async function addNewContactToProject(input: NewProjectContactInput): Promise<CreateResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = newProjectContactSchema.safeParse(input);
   if (!parsed.success) {
     return fail(
@@ -267,6 +269,27 @@ export async function addNewContactToProject(input: NewProjectContactInput): Pro
   }
   const value = parsed.data;
   const supabase = await createClient();
+
+  // Other people cannot delete a card, so nothing could undo a half-made one: the database makes it whole.
+  if (person.role === "member") {
+    const taken = await emailsOwnedByOthers(supabase, value.emails, null);
+    if (taken !== null) return fail("validation_failed", taken, { reason: EMAIL_TAKEN });
+    const made = await supabase.rpc("person_new_contact", {
+      p_project_id: value.project_id,
+      p_name: value.name,
+      p_job_title: value.job_title ?? null,
+      p_phones: value.phones,
+      p_emails: value.emails,
+      p_role: value.role,
+      p_is_primary: value.is_primary,
+    });
+    if (made.error === null) return { ok: true, id: made.data };
+    return made.error.code === "23505"
+      ? fail("validation_failed", tr("One of the emails now belongs to another person."), {
+          reason: EMAIL_TAKEN,
+        })
+      : fail("internal_error", dbErrorMessage(made.error));
+  }
 
   const created = await insertContactWithEmails(
     supabase,
@@ -293,7 +316,7 @@ export async function addNewContactToProject(input: NewProjectContactInput): Pro
 
 /** Someone already in torrelume, into a project (or their role there changed, if already in it). */
 export async function linkContact(input: LinkContactInput): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = linkContactSchema.safeParse(input);
   if (!parsed.success)
     return fail("validation_failed", firstMessage(parsed.error, tr("Invalid link.")));
@@ -317,7 +340,7 @@ export async function updateProjectContact(
   contactId: string,
   patch: { readonly role?: string; readonly is_primary?: boolean },
 ): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const ids = z.object({ p: uuidSchema, c: uuidSchema }).safeParse({ p: projectId, c: contactId });
   const parsed = projectContactPatchSchema.safeParse(patch);
   if (!ids.success) return fail("validation_failed", tr("Invalid link."));
@@ -343,16 +366,20 @@ export async function updateProjectContact(
 
 /** Take a person out of a project. They stay in torrelume, with their conversations. */
 export async function unlinkContact(projectId: string, contactId: string): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
   const ids = z.object({ p: uuidSchema, c: uuidSchema }).safeParse({ p: projectId, c: contactId });
   if (!ids.success) return fail("validation_failed", tr("Invalid link."));
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("project_contacts")
     .delete()
     .eq("project_id", ids.data.p)
-    .eq("contact_id", ids.data.c);
+    .eq("contact_id", ids.data.c)
+    .select("contact_id");
   if (error !== null) return fail("internal_error", dbErrorMessage(error));
+  if (person.role === "member" && (data ?? []).length === 0)
+    return fail("not_found", tr("This person is no longer in the project."));
   return { ok: true };
 }
 
@@ -361,7 +388,7 @@ export async function unlinkContact(projectId: string, contactId: string): Promi
  * the principal) and, from the contact page, organisation, notes and tags.
  */
 export async function updateContact(id: string, patch: ContactPatchInput): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const idParsed = uuidSchema.safeParse(id);
   const parsed = contactPatchSchema.safeParse(patch);
   if (!idParsed.success) return fail("validation_failed", tr("Invalid person."));
@@ -422,7 +449,7 @@ export async function updateContact(id: string, patch: ContactPatchInput): Promi
 export async function listProjectConversations(
   projectId: string,
 ): Promise<ListConversationsResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(projectId);
   if (!parsed.success) return fail("validation_failed", tr("Invalid project."));
 
@@ -468,7 +495,7 @@ export async function listProjectConversations(
  * the writes and what a failure leaves behind.
  */
 export async function logInteraction(input: LogInteractionInput): Promise<LogInteractionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = logInteractionSchema.safeParse(input);
   if (!parsed.success) {
     return fail(
@@ -558,7 +585,7 @@ export async function updateInteraction(
   id: string,
   patch: z.input<typeof interactionPatchSchema>,
 ): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const idParsed = uuidSchema.safeParse(id);
   const parsed = interactionPatchSchema.safeParse(patch);
   if (!idParsed.success) return fail("validation_failed", tr("Invalid record."));
@@ -578,7 +605,7 @@ export async function updateInteraction(
 
 /** Remove a conversation. Its follow-up task, if any, stays (it is a task like any other). */
 export async function deleteInteraction(id: string): Promise<ActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) return fail("validation_failed", tr("Invalid record."));
   const supabase = await createClient();

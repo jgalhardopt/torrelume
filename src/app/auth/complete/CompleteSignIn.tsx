@@ -18,9 +18,12 @@ export function CompleteSignIn() {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     // Async on purpose: the lint rule forbids a synchronous setState inside an effect.
     Promise.resolve(fragment)
-      .then((f) => {
+      .then(async (f) => {
         if (f.kind !== "session") throw new Error("no session in fragment");
-        return createClient().auth.setSession({
+        const { auth } = createClient();
+        // A link never replaces somebody who is signed in: it may lead to another person's account.
+        if ((await auth.getSession()).data.session !== null) return { error: null };
+        return auth.setSession({
           access_token: f.accessToken,
           refresh_token: f.refreshToken,
         });

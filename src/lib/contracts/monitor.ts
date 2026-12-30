@@ -33,6 +33,9 @@ export const taskRecordSchema = z.object({
   assignee_type: assigneeTypeSchema,
   assignee_id: uuidSchema.nullable(),
   repo_id: uuidSchema.nullable(),
+  // Absent from a database without migration 161.
+  created_by: uuidSchema.nullable().default(null),
+  edited_by: uuidSchema.nullable().default(null),
   origin: taskOriginSchema,
   source: z.string().nullable(),
   external_ref: z.string().nullable(),

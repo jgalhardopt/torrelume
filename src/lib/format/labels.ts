@@ -297,6 +297,7 @@ export function actorLabel(actor: string | null | undefined): string {
   }
   if (lower === "system" || lower === "seed") return tr("System");
   if (lower === "atlas") return "Atlas";
+  if (lower.startsWith("person:")) return tr("A colleague");
   if (lower === "guest" || lower.startsWith("guest:")) return tr("Guest");
   if (lower === "agent" || lower === "agent:") return tr("Agent");
   if (lower.startsWith("agent:")) return tr("Agent {name}", { name: value.slice(6).trim() });

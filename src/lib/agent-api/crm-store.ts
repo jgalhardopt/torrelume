@@ -75,6 +75,8 @@ export interface CrmFollowUpTaskInsert {
   /** `api_keys.name` of the caller: `tasks.source` and the event's actor, as ingest writes them. */
   readonly source: string;
   readonly interaction_id: string;
+  /** The colleague who logged the conversation: the task then says it carries their words. */
+  readonly edited_by: string | null;
 }
 
 /* -------------------------------------------------------------------------- */

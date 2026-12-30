@@ -25,7 +25,7 @@ import { EDGE_LABEL_MAX, edgeStyleSchema, type EdgeStyle } from "@/components/ca
 import { edgeKindSchema, uuidSchema } from "@/lib/contracts/common";
 import type { Json } from "@/lib/db/types";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 import { dbErrorMessage } from "@/lib/db/error-message";
 
 export type ActionErrorCode = "unauthorized" | "validation_failed" | "not_found" | "internal_error";
@@ -532,8 +532,8 @@ export async function createProject(input: CreateProjectInput): Promise<CreatePr
  * break any of them.
  */
 export async function renameProject(id: string, name: string): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(id);
   if (!parsedId.success) return fail("validation_failed", tr("Invalid project."));

@@ -1,5 +1,5 @@
 /**
- * The demo's data: an invented studio run by one person and a small fleet of agents. No name,
+ * The demo's data: an invented studio run by one person, with four colleagues and a small fleet of agents. No name,
  * company, address or number belongs to anybody. Every date is relative to `anchor`.
  */
 import { locale, timeZone, type Locale } from "@/i18n/config";
@@ -48,6 +48,17 @@ import {
   tagRows,
 } from "./studio";
 import {
+  grantRows,
+  memberProfileRows,
+  moneyLineRows,
+  moneyRows,
+  teamMemberRows,
+  teamNoteRows,
+  teamRows,
+  teamTaskEventRows,
+  teamTaskRows,
+} from "./team";
+import {
   approvalRows,
   decisionRows,
   linkRows,
@@ -68,9 +79,14 @@ export function createBaseline(anchor: number, language: Locale = locale()): Bas
   const context = seedContext(anchor, language);
   // In foreign-key order, so the rows can also be loaded into a real database.
   const tables: Record<string, readonly Row[]> = {
-    profiles: profileRows(context),
+    profiles: [...profileRows(context), ...memberProfileRows(context)],
+    teams: teamRows(context),
+    team_members: teamMemberRows(context),
     agents: agentRows(context),
     projects: projectRows(context),
+    access_grants: grantRows(context),
+    project_money: moneyRows(context),
+    project_money_lines: moneyLineRows(context),
     project_phase_history: phaseHistoryRows(context),
     tags: tagRows(context),
     project_tags: projectTagRows(context),
@@ -78,11 +94,11 @@ export function createBaseline(anchor: number, language: Locale = locale()): Bas
     board_projects: boardProjectRows(context),
     regions: regionRows(context),
     project_edges: edgeRows(context),
-    tasks: taskRows(context),
-    task_events: taskEventRows(context),
+    tasks: [...taskRows(context), ...teamTaskRows(context)],
+    task_events: [...taskEventRows(context), ...teamTaskEventRows(context)],
     approvals: approvalRows(context),
     atlas_decisions: decisionRows(context),
-    project_notes: noteRows(context),
+    project_notes: [...noteRows(context), ...teamNoteRows(context)],
     project_links: linkRows(context),
     mandate_templates: templateRows(context),
     mandates: mandateRows(context),

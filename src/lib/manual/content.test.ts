@@ -168,7 +168,9 @@ const APP = join(process.cwd(), "src/app");
 /** `/sala`, `/?view=list` → is there a page? Route groups such as `(admin)` are not in the URL. */
 function pageExists(target: string): boolean {
   const path = target.split("?")[0]!.replace(/^\//, "");
-  return ["", "(admin)", "(auth)"].some((group) => existsSync(join(APP, group, path, "page.tsx")));
+  return ["", "(app)", "(app)/(admin)", "(auth)"].some((group) =>
+    existsSync(join(APP, group, path, "page.tsx")),
+  );
 }
 
 /** `/api/agent/tasks/<id>/comment` → the source of its route handler, or null. */

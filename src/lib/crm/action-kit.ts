@@ -106,6 +106,7 @@ export async function emailsOwnedByOthers(
  * 2. no principal for a moment (one per contact), 3. mark the first, 4. drop the removed. Adding
  * comes first so that an address taken meanwhile (23505) changes nothing at all; a
  * failure after 1 leaves a superset, never fewer addresses. Returns the failed step's error, or null.
+ * A card its reader may not change gives no error, only no row: that is a refusal too.
  */
 export async function replaceContactEmails(
   supabase: Supabase,
@@ -117,7 +118,7 @@ export async function replaceContactEmails(
   const had = new Set((current.data ?? []).map((row) => row.email));
   const keep = new Set(emails);
 
-  const steps: Array<() => PromiseLike<{ error: DbError | null }>> = [];
+  const steps: Array<() => PromiseLike<{ data?: unknown; error: DbError | null }>> = [];
   const added = emails.filter((email) => !had.has(email));
   if (added.length > 0) {
     steps.push(() =>
@@ -136,18 +137,25 @@ export async function replaceContactEmails(
         .from("contact_emails")
         .update({ is_primary: true })
         .eq("email", first)
-        .eq("contact_id", contactId),
+        .eq("contact_id", contactId)
+        .select("email"),
     );
   }
   const removed = [...had].filter((email) => !keep.has(email));
   if (removed.length > 0) {
     steps.push(() =>
-      supabase.from("contact_emails").delete().eq("contact_id", contactId).in("email", removed),
+      supabase
+        .from("contact_emails")
+        .delete()
+        .eq("contact_id", contactId)
+        .in("email", removed)
+        .select("email"),
     );
   }
   for (const step of steps) {
-    const { error } = await step();
+    const { data, error } = await step();
     if (error !== null) return error;
+    if (Array.isArray(data) && data.length === 0) return { code: "42501" };
   }
   return null;
 }

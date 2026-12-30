@@ -17,6 +17,7 @@
  * agrees, then follows the snapshot again.
  */
 import { tr } from "@/i18n/work";
+import { useAccess, useViewer } from "@/components/people/viewer-context";
 import { useId, useState, useTransition } from "react";
 
 import {
@@ -76,6 +77,8 @@ export function PhaseCard({
   loadHistory = listPhaseHistory,
 }: PhaseCardProps) {
   const ids = useId();
+  const { lead } = useAccess(projectId);
+  const { names } = useViewer();
   const [editing, setEditing] = useState(false);
   const [draftPhase, setDraftPhase] = useState<ProjectPhase>(phase);
   const [draftNote, setDraftNote] = useState(phaseNote ?? "");
@@ -90,7 +93,7 @@ export function PhaseCard({
   const live: Shown = { phase, note: phaseNote, at: phaseUpdatedAt, by: phaseUpdatedBy };
   if (saved !== null && saved.phase === live.phase && saved.note === live.note) setSaved(null);
   const shown = saved ?? live;
-  const actor = phaseActor(shown.by);
+  const actor = phaseActor(shown.by, names);
 
   const fetchHistory = (): void => {
     setHistoryError(null);
@@ -134,7 +137,7 @@ export function PhaseCard({
         <SectionLabel as="h3" id={`${ids}-title`}>
           {tr("Phase")}
         </SectionLabel>
-        {editing ? null : (
+        {editing || !lead ? null : (
           <button
             type="button"
             className={BUTTON_QUIET}
@@ -218,7 +221,9 @@ export function PhaseCard({
             <p className={LABEL}>{tr("Where we are / next")}</p>
             {shown.note === null || shown.note.trim().length === 0 ? (
               <p className="text-text-muted text-sm">
-                {tr("No note. Use Change to say where the work stands and what comes next.")}
+                {lead
+                  ? tr("No note. Use Change to say where the work stands and what comes next.")
+                  : tr("No note.")}
               </p>
             ) : (
               <p
@@ -277,7 +282,7 @@ export function PhaseCard({
           ) : (
             <ol className="border-border mt-2 space-y-2 border-l pl-3" data-testid="phase-history">
               {history.map((row) => {
-                const who = phaseActor(row.actor);
+                const who = phaseActor(row.actor, names);
                 return (
                   <li key={row.id} className="space-y-0.5">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

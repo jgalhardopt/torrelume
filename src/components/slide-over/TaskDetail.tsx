@@ -13,9 +13,12 @@
  * pill, on the row above.
  */
 import { tr } from "@/i18n/work";
+import { useViewer } from "@/components/people/viewer-context";
+import { accessTo, assignable, mayChangeTask } from "@/lib/people/viewer";
 import Link from "next/link";
 import { useEffect, useId, useState, useTransition, type FormEvent } from "react";
 import { archiveTask, unarchiveTask } from "@/actions/archive";
+import { acceptTaskText } from "@/actions/tasks";
 import { listProjectRepos, type ProjectRepoRow } from "@/actions/project-repos";
 import { TaskApprovals } from "@/components/approvals";
 import { AttachmentsPanel } from "@/components/attachments";
@@ -74,6 +77,9 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
   const [repos, setRepos] = useState<readonly ProjectRepoRow[]>([]);
   const ids = useId();
   const toast = useToast();
+  const viewer = useViewer();
+  const owner = viewer.role === "owner";
+  const mayChange = mayChangeTask(viewer, task);
 
   useEffect(() => {
     let live = true;
@@ -81,7 +87,8 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
     // there is a cascading render (`react-hooks/set-state-in-effect`).
     void (async () => {
       const projectId = task.project_id;
-      if (projectId === null) {
+      // Which repository a task works in is for agents, so for the owner.
+      if (projectId === null || !owner) {
         if (live) setRepos([]);
         return;
       }
@@ -91,7 +98,7 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
     return () => {
       live = false;
     };
-  }, [task.project_id]);
+  }, [task.project_id, owner]);
 
   /**
    * Archive and restore go straight to `@/actions/archive` rather than through the
@@ -161,16 +168,25 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
               : tr("Archived on {archivedOn}.", { archivedOn })}{" "}
             {tr("The attached files were removed.")}
           </span>
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={archiving}
-            onClick={() => runArchive(unarchiveTask, tr("Task restored."))}
-          >
-            {tr("Restore")}
-          </button>
+          {owner ? (
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={archiving}
+              onClick={() => runArchive(unarchiveTask, tr("Task restored."))}
+            >
+              {tr("Restore")}
+            </button>
+          ) : null}
         </div>
       )}
+
+      {owner && task.edited_by ? (
+        <ColleagueText
+          name={viewer.names?.[task.edited_by] ?? tr("A colleague")}
+          accept={() => safeAction(() => acceptTaskText(task.id, task.updated_at))}
+        />
+      ) : null}
 
       {archiveError === null ? null : (
         <p role="alert" className="text-terracotta text-sm">
@@ -181,7 +197,7 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
       {editing ? (
         <TaskForm
           mode="edit"
-          agents={agents}
+          agents={assignable(viewer, agents)}
           repos={repos}
           pending={pending}
           initial={{
@@ -213,16 +229,27 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
               ) : null}
               {task.is_ai_blocker ? <HitlBadge variant="blocker" /> : null}
             </MetaGroup>
-            <button type="button" className={BUTTON_QUIET} onClick={() => setEditing(true)}>
-              {tr("Edit")}
-            </button>
+            {mayChange ? (
+              <button type="button" className={BUTTON_QUIET} onClick={() => setEditing(true)}>
+                {tr("Edit")}
+              </button>
+            ) : null}
           </header>
+          {!mayChange && accessTo(viewer, task.project_id).work === "write" ? (
+            <p className="text-text-muted text-sm" data-testid="task-held">
+              {tr("An agent has this task. Until it is done, only {owner} can change it.")}
+            </p>
+          ) : null}
 
           <Markdown
             source={task.description_md}
+            // A colleague chooses a link's words: say where it goes.
+            linkHosts={task.edited_by !== null}
             empty={
               <p className="text-text-muted text-sm">
-                {tr("No description. Use Edit to say what needs to be done.")}
+                {mayChange
+                  ? tr("No description. Use Edit to say what needs to be done.")
+                  : tr("No description.")}
               </p>
             }
           />
@@ -230,7 +257,7 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
       )}
 
       {/* Decided here too: the question itself, or the task an agent stopped on to ask it. */}
-      {task.is_ai_blocker || task.status === "blocked" ? (
+      {owner && (task.is_ai_blocker || task.status === "blocked") ? (
         <TaskApprovals key={task.id} taskId={task.id} className={SECTION} />
       ) : null}
 
@@ -251,7 +278,9 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
 
         {subtasks.length === 0 ? (
           <p className="text-text-muted text-sm">
-            {tr("No subtasks. Break the task into steps with the field below.")}
+            {mayChange
+              ? tr("No subtasks. Break the task into steps with the field below.")
+              : tr("No subtasks.")}
           </p>
         ) : (
           // docs/03 §4 — "subtasks indented 16 px with a thin left rail". Flat rows, no cards.
@@ -262,7 +291,7 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
                   task={subtask}
                   variant="compact"
                   surface="row"
-                  completeToggle
+                  completeToggle={mayChangeTask(viewer, subtask)}
                   showCreator
                   assigneeName={assigneeName(agents, subtask)}
                   onToggleComplete={() =>
@@ -274,19 +303,21 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
           </ul>
         )}
 
-        <form onSubmit={handleSubtask} aria-label={tr("New subtask")} className="flex gap-2">
-          <input
-            className={FIELD}
-            aria-label={tr("Subtask title")}
-            placeholder={tr("New subtask")}
-            value={subtaskTitle}
-            maxLength={200}
-            onChange={(event) => setSubtaskTitle(event.target.value)}
-          />
-          <button type="submit" className={BUTTON_PRIMARY} disabled={pending}>
-            {tr("Add", undefined, "attach")}
-          </button>
-        </form>
+        {mayChange ? (
+          <form onSubmit={handleSubtask} aria-label={tr("New subtask")} className="flex gap-2">
+            <input
+              className={FIELD}
+              aria-label={tr("Subtask title")}
+              placeholder={tr("New subtask")}
+              value={subtaskTitle}
+              maxLength={200}
+              onChange={(event) => setSubtaskTitle(event.target.value)}
+            />
+            <button type="submit" className={BUTTON_PRIMARY} disabled={pending}>
+              {tr("Add", undefined, "attach")}
+            </button>
+          </form>
+        ) : null}
       </section>
 
       <div className={cx(SECTION, "flex flex-wrap items-end gap-x-4 gap-y-3")}>
@@ -298,7 +329,7 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
             id={`${ids}-status`}
             className={FIELD}
             value={task.status}
-            disabled={pending}
+            disabled={pending || !mayChange}
             onChange={(event) =>
               actions.setStatus(task.id, event.target.value as WritableTaskStatus)
             }
@@ -314,7 +345,7 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
         </div>
 
         {/* A closed task can leave the panel now instead of after 7 days. */}
-        {task.archived_at !== null || !CLOSED.has(task.status) ? null : (
+        {!owner || task.archived_at !== null || !CLOSED.has(task.status) ? null : (
           <button
             type="button"
             data-testid="task-archive-now"
@@ -328,19 +359,19 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
         )}
 
         {/* The agenda's "Novo evento", prefilled with this task (title, project, link). */}
-        {task.archived_at !== null ? null : (
+        {!owner || task.archived_at !== null ? null : (
           <Link href={`/calendario?task=${task.id}`} data-testid="task-schedule" className={BUTTON}>
             {tr("Add to calendar")}
           </Link>
         )}
       </div>
-      {task.archived_at !== null || !CLOSED.has(task.status) ? null : (
+      {!owner || task.archived_at !== null || !CLOSED.has(task.status) ? null : (
         <p className="text-text-muted -mt-2 text-xs">
           {tr("Archiving removes the attached files.")}
         </p>
       )}
 
-      {CLOSED.has(task.status) ? null : (
+      {!owner || CLOSED.has(task.status) ? null : (
         <section className={SECTION} aria-labelledby={`${ids}-delegate`}>
           <SectionLabel as="h4" id={`${ids}-delegate`}>
             {tr("Delegation")}
@@ -351,33 +382,81 @@ export function TaskDetail({ task, subtasks, agents, actions, pending = false }:
 
       {/* Images, files and links on this task (ADR-0008 §4). Loads its own rows. */}
       <div className={SECTION}>
-        <AttachmentsPanel taskId={task.id} />
+        <AttachmentsPanel taskId={task.id} mayAdd={mayChange} />
       </div>
 
-      <div className="border-border flex flex-wrap items-center gap-2 border-t pt-4">
-        {confirmingDelete ? (
-          <>
+      {mayChange ? (
+        <div className="border-border flex flex-wrap items-center gap-2 border-t pt-4">
+          {confirmingDelete ? (
+            <>
+              <button
+                type="button"
+                className={BUTTON_DANGER}
+                disabled={pending}
+                onClick={() => {
+                  setConfirmingDelete(false);
+                  actions.remove(task.id);
+                }}
+              >
+                {tr("Confirm deletion")}
+              </button>
+              <button type="button" className={BUTTON} onClick={() => setConfirmingDelete(false)}>
+                {tr("Cancel")}
+              </button>
+            </>
+          ) : (
             <button
               type="button"
-              className={BUTTON_DANGER}
-              disabled={pending}
-              onClick={() => {
-                setConfirmingDelete(false);
-                actions.remove(task.id);
-              }}
+              className={BUTTON_QUIET}
+              onClick={() => setConfirmingDelete(true)}
             >
-              {tr("Confirm deletion")}
+              {tr("Delete")}
             </button>
-            <button type="button" className={BUTTON} onClick={() => setConfirmingDelete(false)}>
-              {tr("Cancel")}
-            </button>
-          </>
-        ) : (
-          <button type="button" className={BUTTON_QUIET} onClick={() => setConfirmingDelete(true)}>
-            {tr("Delete")}
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+/**
+ * A task that carries somebody else's words (ADR-0032 D7). The owner's own agents leave it alone, because they
+ * take its text for orders; the owner reads it and lets them, or rewrites the description.
+ */
+function ColleagueText({
+  name,
+  accept,
+}: {
+  readonly name: string;
+  readonly accept: () => Promise<{ ok: true } | { ok: false; error: { message: string } }>;
+}) {
+  const toast = useToast();
+  const [accepting, startAccept] = useTransition();
+  return (
+    <div
+      data-testid="colleague-text"
+      className="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-l-2 pl-3"
+    >
+      <p className="text-text-muted min-w-0 flex-1 basis-56 text-sm">
+        {tr(
+          "{name} wrote this task, changed its text or assigned it. Your agents leave it alone until you accept the text or rewrite the description.",
+          { name },
+        )}
+      </p>
+      <button
+        type="button"
+        className={BUTTON}
+        disabled={accepting}
+        onClick={() =>
+          startAccept(async () => {
+            const result = await accept();
+            if (result.ok) toast.success(tr("Text accepted. Your agents may work on the task."));
+            else toast.error(result.error.message);
+          })
+        }
+      >
+        {tr("Accept this text")}
+      </button>
+    </div>
   );
 }

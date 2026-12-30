@@ -12,6 +12,8 @@ import {
   maxGuessesPerDay,
   NONCE_TTL_MS,
   SHARED_LIMIT,
+  createLoginGuards,
+  DIGITS_FOR_PEOPLE,
 } from "./login-guard";
 
 const MINUTE = 60_000;
@@ -68,12 +70,18 @@ describe("checking a code", () => {
   });
 
   it("starts again with the next code", () => {
-    const { guard } = setup();
+    const { guard, pass } = setup();
     const nonce = browser(guard);
-    count(ATTEMPTS_PER_CODE, () => guard.mayCheck(nonce));
+    count(6, () => guard.mayCheck(nonce));
+    // One that comes without the pause leaves what is left.
     expect(guard.maySend(nonce)).toBe(true);
     guard.sent(nonce);
-    expect(guard.mayCheck(nonce)).toBe(true);
+    expect(count(20, () => guard.mayCheck(nonce))).toBe(ATTEMPTS_PER_CODE - 6);
+    expect(guard.maySend(nonce)).toBe(false);
+    pass(2 * 60_000);
+    expect(guard.maySend(nonce)).toBe(true);
+    guard.sent(nonce);
+    expect(count(20, () => guard.mayCheck(nonce))).toBe(ATTEMPTS_PER_CODE);
   });
 
   it("gives everybody without a valid nonce one small budget", () => {
@@ -347,7 +355,101 @@ describe("pacing", () => {
       guard.measured("send", startedAt);
     }
     await guard.pace("send", Date.UTC(2026, 0, 5, 12) + 30 * 2000);
-    expect(slept[0]).toBeGreaterThan(1600);
-    expect(slept[0]).toBeLessThan(2400);
+    // Somewhat longer, so that a real call is over by then and cannot be told apart.
+    expect(slept[0]).toBeGreaterThan(2500);
+    expect(slept[0]).toBeLessThan(3100);
+  });
+});
+
+describe("several people (ADR-0032 D9)", () => {
+  it("share the day's failures, and nothing else", () => {
+    const guards = createLoginGuards({ now: () => 1_000_000, digits: () => 8 });
+    const [owner, ana] = [guards.of("owner@example.com"), guards.of("ana@example.com")];
+    expect(guards.of(" Owner@Example.com")).toBe(owner);
+
+    const [one, two] = [owner.nonceFor(undefined), ana.nonceFor(undefined)];
+    expect(owner.maySend(one)).toBe(true);
+    owner.sent(one);
+    // Her code does not wait for the owner's, and the owner's place is not taken by it.
+    expect(ana.maySend(two)).toBe(true);
+    ana.sent(two);
+    for (let i = 0; i < ATTEMPTS_PER_CODE; i += 1) expect(owner.mayCheck(one)).toBe(true);
+    expect(owner.mayCheck(one)).toBe(false);
+    expect(ana.mayCheck(two)).toBe(true);
+  });
+
+  it("a stranger who uses up the attempts takes nobody's place at the code", () => {
+    let now = Date.UTC(2026, 0, 5, 12);
+    const guard = createLoginGuards({ now: () => now, digits: () => 8 }).of("a@example.com");
+    const [owner, stranger] = [guard.nonceFor(undefined), guard.nonceFor(undefined)];
+    expect(guard.maySend(owner)).toBe(true);
+    guard.sent(owner, "203.0.113.9");
+    now += 61_000;
+    expect(guard.maySend(stranger)).toBe(true);
+    guard.sent(stranger, "198.51.100.7");
+    while (guard.mayCheck(stranger));
+    // Asking again brings the owner no new code, and the newest one can still be typed.
+    expect(guard.maySend(owner)).toBe(false);
+    expect(guard.joinLast(owner, "203.0.113.9")).toBe(true);
+    expect(guard.mayCheck(owner, "203.0.113.9")).toBe(true);
+  });
+
+  it("nor do two browsers that take turns", () => {
+    let now = Date.UTC(2026, 0, 5, 12);
+    const guard = createLoginGuards({ now: () => now, digits: () => 8 }).of("a@example.com");
+    const pair = [guard.nonceFor(undefined), guard.nonceFor(undefined)];
+    let guesses = 0;
+    for (let minute = 0; minute < 24 * 60; minute += 1, now += 60_000) {
+      for (let turn = 0; turn < 6; turn += 1) {
+        const nonce = pair[turn % 2]!;
+        if (guard.maySend(nonce)) guard.sent(nonce);
+        while (guard.mayCheck(nonce)) guesses += 1;
+      }
+    }
+    expect(guesses).toBeLessThanOrEqual(maxGuessesPerDay(8));
+  });
+
+  it("asking again without the pause brings no more guesses in a day", () => {
+    let now = Date.UTC(2026, 0, 5, 12);
+    const guard = createLoginGuards({ now: () => now, digits: () => 8 }).of("a@example.com");
+    let guesses = 0;
+    // A new browser at every pause, from as many addresses as it likes, with both codes it may skip the pause for.
+    for (let minute = 0; minute < 24 * 60; minute += 1, now += 60_000) {
+      const nonce = guard.nonceFor(undefined);
+      for (let send = 0; send < 3 && guard.maySend(nonce); send += 1) {
+        guard.sent(nonce);
+        while (guard.mayCheck(nonce)) guesses += 1;
+      }
+    }
+    expect(guesses).toBeGreaterThan(1_000);
+    expect(guesses + failuresPerDay(8)).toBeLessThanOrEqual(maxGuessesPerDay(8));
+  });
+
+  it("one network cannot use up the day for the others", () => {
+    let now = Date.UTC(2026, 0, 5, 12);
+    const guards = createLoginGuards({ now: () => now, digits: () => 8 });
+    const people = ["a", "b", "c", "d", "e"].map((name) => guards.of(`${name}@example.com`));
+    // A stranger asks first at every address all day, and tries from a second browser as well.
+    for (let slot = 0; slot < 180; slot += 1) {
+      for (const guard of people) {
+        const [first, second] = [guard.nonceFor(undefined), guard.nonceFor(undefined)];
+        if (guard.maySend(first)) guard.sent(first, "198.51.100.7");
+        guard.joinLast(second, "198.51.100.7");
+        for (const nonce of [first, second, undefined])
+          for (let n = 0; n < 20; n += 1) guard.mayCheck(nonce, "198.51.100.7");
+      }
+      now += 8 * 60_000;
+    }
+    // Somebody else, who did not get to ask first, still has a place at the living code.
+    const ana = people[0]!;
+    const late = ana.nonceFor(undefined);
+    if (!ana.maySend(late)) expect(ana.joinLast(late, "203.0.113.9")).toBe(true);
+    else ana.sent(late, "203.0.113.9");
+    expect(ana.mayCheck(late, "203.0.113.9")).toBe(true);
+  });
+
+  it("are not many more chances for a stranger, with codes of 8 digits", () => {
+    expect(maxGuessesPerDay(DIGITS_FOR_PEOPLE, 10) / 1e8).toBeLessThan(1 / 4_000);
+    expect(maxGuessesPerDay(6, 10) / 1e6).toBeGreaterThan(1 / 60);
   });
 });

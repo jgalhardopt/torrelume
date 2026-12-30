@@ -24,7 +24,7 @@ import {
   type ProjectPhase,
 } from "@/lib/contracts/report";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getPerson } from "@/lib/supabase/session";
 
 import type { ActionError, ActionErrorCode } from "./projects";
 
@@ -65,8 +65,8 @@ export async function setProjectPhase(input: {
   phase: string;
   note: string;
 }): Promise<SetProjectPhaseResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = setPhaseSchema.safeParse(input);
   if (!parsed.success) {
@@ -90,8 +90,8 @@ export async function setProjectPhase(input: {
 }
 
 export async function listPhaseHistory(projectId: string): Promise<PhaseHistoryResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = uuidSchema.safeParse(projectId);
   if (!parsed.success) return fail("validation_failed", tr("Invalid project."));

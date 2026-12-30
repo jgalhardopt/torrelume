@@ -20,6 +20,7 @@
  * exists. They are never part of the invitation.
  */
 import { tr } from "@/i18n/calendar";
+import { useIsOwner } from "@/components/people/viewer-context";
 import { langTag } from "@/i18n/config";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -169,9 +170,11 @@ export function CalendarView({
 
   // Kept from the first render: once `?task=` leaves the URL the server no longer sends it, and the
   // open form must still name the task it links to.
-  const [prefill] = useState(prefillTask);
+  // Making or changing an event mails an invitation to the owner's address, so other people read.
+  const owner = useIsOwner();
+  const [prefill] = useState(owner ? prefillTask : null);
   const [dialog, setDialog] = useState<Dialog | null>(() =>
-    prefillTask === null
+    prefillTask === null || !owner
       ? null
       : {
           kind: "create",
@@ -364,12 +367,18 @@ export function CalendarView({
       <PageHeader
         title={tr("Calendar")}
         description={
-          invites ? tr("Your events. Each one is emailed to you as an invite.") : tr("Your events.")
+          !owner
+            ? tr("The events of your projects.")
+            : invites
+              ? tr("Your events. Each one is emailed to you as an invite.")
+              : tr("Your events.")
         }
         actions={
-          <button type="button" className={BUTTON_PRIMARY} onClick={openCreate}>
-            {tr("New event")}
-          </button>
+          owner ? (
+            <button type="button" className={BUTTON_PRIMARY} onClick={openCreate}>
+              {tr("New event")}
+            </button>
+          ) : null
         }
       />
 
@@ -465,16 +474,20 @@ export function CalendarView({
                 value: AGENDA_VISTA_SPAN[vista],
               })}
               description={
-                invites
-                  ? tr(
-                      "Events you create here, or that Atlas schedules, appear in this list and in your calendar once you accept the invite.",
-                    )
-                  : tr("Events you create here, or that Atlas schedules, appear in this list.")
+                !owner
+                  ? undefined
+                  : invites
+                    ? tr(
+                        "Events you create here, or that Atlas schedules, appear in this list and in your calendar once you accept the invite.",
+                      )
+                    : tr("Events you create here, or that Atlas schedules, appear in this list.")
               }
               action={
-                <button type="button" className={BUTTON_PRIMARY} onClick={openCreate}>
-                  {tr("New event")}
-                </button>
+                owner ? (
+                  <button type="button" className={BUTTON_PRIMARY} onClick={openCreate}>
+                    {tr("New event")}
+                  </button>
+                ) : undefined
               }
             />
           ) : (
@@ -511,7 +524,17 @@ export function CalendarView({
         </CalendarDialog>
       ) : null}
 
-      {dialog?.kind === "edit" && editing !== undefined ? (
+      {dialog?.kind === "edit" && editing !== undefined && !owner ? (
+        <CalendarDialog label={tr("Event")} busy={false} onClose={() => setDialog(null)}>
+          <EventSummary
+            event={editing}
+            project={projects.find((project) => project.id === editing.project_id)?.name}
+            onClose={() => setDialog(null)}
+          />
+        </CalendarDialog>
+      ) : null}
+
+      {dialog?.kind === "edit" && editing !== undefined && owner ? (
         <CalendarDialog label={tr("Edit event")} wide busy={busy} onClose={() => setDialog(null)}>
           {invites ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -591,6 +614,41 @@ export function CalendarView({
         </CalendarDialog>
       ) : null}
     </>
+  );
+}
+
+/** An event as somebody who is not the owner opens it: what it is, no form. */
+function EventSummary({
+  event,
+  project,
+  onClose,
+}: {
+  event: CalendarEvent;
+  project: string | undefined;
+  onClose: () => void;
+}) {
+  const { first } = eventSpan(event);
+  const cancelled = event.status === "cancelled";
+  return (
+    <div className="space-y-3" data-testid="event-summary">
+      <h2 className={cx("text-text text-base font-semibold", cancelled && "line-through")}>
+        {event.title}
+      </h2>
+      <p className="text-text-muted text-sm">
+        {dayMonthYear(first)}, {timeLabel(event, first)}
+        {cancelled ? ` (${tr("canceled")})` : null}
+      </p>
+      {project === undefined ? null : <p className="text-text-muted text-sm">{project}</p>}
+      {event.location ? <p className="text-text text-sm">{event.location}</p> : null}
+      {event.description_md ? (
+        <p className="text-text text-sm wrap-anywhere whitespace-pre-line">
+          {event.description_md}
+        </p>
+      ) : null}
+      <button type="button" className={BUTTON} onClick={onClose}>
+        {tr("Close")}
+      </button>
+    </div>
   );
 }
 

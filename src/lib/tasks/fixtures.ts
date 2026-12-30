@@ -41,6 +41,8 @@ function makeTask(input: TaskFixtureInput): TaskRow {
     assignee_type: input.assignee_type ?? "unassigned",
     assignee_id: input.assignee_id ?? null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     origin: "seed",
     source: "fixtures",
     external_ref: null,

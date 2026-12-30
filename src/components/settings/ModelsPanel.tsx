@@ -43,7 +43,7 @@ import {
 } from "@/lib/settings/llm";
 import { safeAction } from "@/lib/safe-action";
 
-import type { LastLlmDecision } from "@/app/(admin)/settings/data";
+import type { LastLlmDecision } from "@/app/(app)/(admin)/settings/data";
 
 /** Sentinel values for the two `<select>`s — never a provider or model id. */
 const CUSTOM_MODEL = "__custom__";

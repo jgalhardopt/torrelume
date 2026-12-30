@@ -34,6 +34,8 @@
  * will appear and how to add the first one.
  */
 import { tr } from "@/i18n/work";
+import { useViewer } from "@/components/people/viewer-context";
+import { mayChangeTask } from "@/lib/people/viewer";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { BulkActions, TaskItem } from "@/components/tasks";
 import { assigneeName } from "@/components/tasks/assignee-name";
@@ -74,6 +76,8 @@ export interface TaskListProps {
   busyTaskIds?: ReadonlySet<string>;
   /** The action an empty project offers (the panel's "Adicionar tarefas"). */
   emptyAction?: ReactNode;
+  /** Whether the reader may add tasks here: the empty list then says how. */
+  mayAdd?: boolean;
 }
 
 export function TaskList({
@@ -84,7 +88,11 @@ export function TaskList({
   onSelectTask,
   busyTaskIds,
   emptyAction,
+  mayAdd = true,
 }: TaskListProps) {
+  const viewer = useViewer();
+  const me = viewer.role === "member" ? viewer.id : null;
+  const readOnly = !tasks.some((task) => mayChangeTask(viewer, task));
   const [sortMode, setSortMode] = useState<TaskSortMode>("urgency");
   const [showClosed, setShowClosed] = useState(false);
   const [creatorFilter, setCreatorFilter] = useState<CreatorFilter>("all");
@@ -118,9 +126,9 @@ export function TaskList({
       (task) =>
         task.parent_task_id === null &&
         (creatorFilter === "all" ||
-          matchesCreatorFilter(task, creatorFilter) ||
+          matchesCreatorFilter(task, creatorFilter, me) ||
           (byParent.get(task.id) ?? []).some((child) =>
-            matchesCreatorFilter(child, creatorFilter),
+            matchesCreatorFilter(child, creatorFilter, me),
           )),
     );
     return {
@@ -135,7 +143,7 @@ export function TaskList({
         sortMode,
       ),
     };
-  }, [tasks, sortMode, creatorFilter]);
+  }, [tasks, sortMode, creatorFilter, me]);
 
   const childrenOf = (parentId: string): TaskRow[] => childrenByParent.get(parentId) ?? [];
 
@@ -174,20 +182,25 @@ export function TaskList({
 
   const clearSelection = useCallback(() => setSelectedIds(EMPTY_SELECTION), []);
 
+  const changeable = useMemo(
+    () => openRoots.filter((task) => mayChangeTask(viewer, task)),
+    [openRoots, viewer],
+  );
   const allPendingSelected =
-    openRoots.length > 0 && openRoots.every((task) => selected.has(task.id));
+    changeable.length > 0 && changeable.every((task) => selected.has(task.id));
 
   const toggleSelectAllPending = useCallback((): void => {
     setSelectedIds((current) => {
-      const everyPending = openRoots.length > 0 && openRoots.every((task) => current.has(task.id));
+      const everyPending =
+        changeable.length > 0 && changeable.every((task) => current.has(task.id));
       const next = new Set(current);
-      for (const task of openRoots) {
+      for (const task of changeable) {
         if (everyPending) next.delete(task.id);
         else next.add(task.id);
       }
       return next;
     });
-  }, [openRoots]);
+  }, [changeable]);
 
   // The master list deep-links any task as `?project=&task=`, subtasks included.
   // A subtask has no root row of its own, so without this the panel opened with nothing
@@ -228,9 +241,13 @@ export function TaskList({
       <EmptyState
         data-testid="task-list-empty"
         title={tr("No tasks in this project yet")}
-        description={tr(
-          "Tasks you create here, or that an agent opens, show up in this list. Add one or several at once, one per line.",
-        )}
+        description={
+          !mayAdd
+            ? undefined
+            : tr(
+                "Tasks you create here, or that an agent opens, show up in this list. Add one or several at once, one per line.",
+              )
+        }
         action={emptyAction}
       />
     );
@@ -259,13 +276,14 @@ export function TaskList({
           subtaskCount={subtasks.length}
           subtaskDone={subtasks.filter((child) => child.status === "done").length}
           onSelect={() => onSelectTask(isSelected ? null : task.id)}
-          completeToggle
+          completeToggle={mayChangeTask(viewer, task)}
           // The panel's own optimistic write paints the tick instantly; the
           // toggle's built-in action (and its undo toast) is for surfaces without one.
           onToggleComplete={() =>
             actions.setStatus(task.id, task.status === "done" ? "todo" : "done")
           }
-          selectable
+          selectable={mayChangeTask(viewer, task)}
+          selectSlot={!readOnly}
           selected={selected.has(task.id)}
           onToggleSelect={() => toggleSelect(task.id)}
           showCreator
@@ -304,7 +322,7 @@ export function TaskList({
           (Urgência) is the docs/03 §4 contract order the list opens with. It shares the
           row with the select-all for the pending tray. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {openRoots.length === 0 ? null : (
+        {openRoots.length === 0 || readOnly ? null : (
           <label
             // 32 px tall with a mouse (the chips beside it are too), 44 px under a finger.
             className="control-sm touch-hit text-text-muted inline-flex cursor-pointer items-center gap-2 text-sm"

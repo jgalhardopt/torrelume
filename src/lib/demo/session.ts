@@ -29,12 +29,12 @@ export const DEMO_ACCESS_TOKEN = [
   base64url("demo"),
 ].join(".");
 
-/** What Supabase Auth's `/user` answers. */
-export const demoUser = (id: string) => ({
+/** What Supabase Auth's `/user` answers: the owner, or the colleague the visitor chose to see as. */
+export const demoUser = (id: string, email: string = DEMO_ADMIN_EMAIL) => ({
   id,
   aud: "authenticated",
   role: "authenticated",
-  email: DEMO_ADMIN_EMAIL,
+  email,
   app_metadata: { provider: "email", providers: ["email"] },
   user_metadata: {},
   identities: [],

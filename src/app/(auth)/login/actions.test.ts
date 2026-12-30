@@ -33,9 +33,9 @@ const waited: number[] = [];
 const guards = vi.hoisted(() => ({ fresh: () => {} }));
 vi.mock("./login-guard", async (importOriginal) => {
   const real = await importOriginal<typeof import("./login-guard")>();
-  let guard: ReturnType<typeof real.createLoginGuard>;
+  let all: ReturnType<typeof real.createLoginGuards>;
   guards.fresh = () => {
-    guard = real.createLoginGuard({
+    all = real.createLoginGuards({
       now: () => clock,
       sleep: async (ms) => {
         waited.push(ms);
@@ -46,8 +46,8 @@ vi.mock("./login-guard", async (importOriginal) => {
   guards.fresh();
   return {
     ...real,
-    get loginGuard() {
-      return guard;
+    get loginGuards() {
+      return all;
     },
   };
 });
@@ -66,8 +66,16 @@ vi.mock("@/lib/supabase/anon", () => ({
   createAnonClient: () => ({ auth: { signInWithOtp } }),
 }));
 
+/** The people the owner let in. */
+const MEMBER = "ana@example.com";
+const PEOPLE = Array.from({ length: 10 }, (_, i) => `person${i}@example.com`);
+vi.mock("@/lib/people/sign-in", () => ({
+  maySignIn: async (email: string, admin: string) =>
+    email === admin || email === MEMBER || PEOPLE.includes(email),
+}));
+
 const { requestLoginCode, verifyLoginCode } = await import("./actions");
-const { maxGuessesPerCode, NONCE_COOKIE } = await import("./login-guard");
+const { maxGuessesPerCode, NONCE_COOKIE, PEOPLE_SENDS_PER_HOUR } = await import("./login-guard");
 
 const ADMIN = "owner@example.com";
 
@@ -502,5 +510,143 @@ describe("verifyLoginCode", () => {
     expect(blocked.status).toBe("error");
     expect(blocked.message).toContain("Demasiados pedidos");
     expect(verifyOtp).toHaveBeenCalledTimes(8);
+  });
+});
+
+describe("a person the owner let in (ADR-0032 D9)", () => {
+  it("gets a code, and never makes an account by asking", async () => {
+    const result = await requestLoginCode(IDLE, form({ email: ` ${MEMBER.toUpperCase()}` }));
+    expect(result).toMatchObject({ status: "code" });
+    expect(signInWithOtp).toHaveBeenCalledWith({
+      email: MEMBER,
+      options: { shouldCreateUser: false },
+    });
+  });
+
+  it("signs in with it", async () => {
+    await requestLoginCode(IDLE, form({ email: MEMBER }));
+    const result = await verifyLoginCode(IDLE, form({ email: MEMBER, code: "12345678" }));
+    expect(result.status).toBe("ok");
+    expect(mark()).toBeDefined();
+  });
+
+  it("does not wait for a code the owner asked for, nor the owner for theirs", async () => {
+    for (const [email, from] of [
+      [ADMIN, "203.0.113.1"],
+      [MEMBER, "203.0.113.2"],
+    ] as const) {
+      jar = new Map();
+      forwardedFor = from;
+      await requestLoginCode(IDLE, form({ email }));
+    }
+    expect(signInWithOtp).toHaveBeenCalledTimes(2);
+  });
+
+  it("is told the same as a stranger on an install that prints the owner's address", async () => {
+    vi.stubEnv("LOGIN_PREFILL_EMAIL", "1");
+    await requestLoginCode(IDLE, form({ email: MEMBER }));
+    jar = new Map();
+    forwardedFor = "203.0.113.9";
+    const again = await requestLoginCode(IDLE, form({ email: MEMBER }));
+    jar = new Map();
+    const stranger = await requestLoginCode(IDLE, form({ email: "someone@else.example" }));
+    expect(again).toEqual(stranger);
+  });
+
+  it("cannot use up the mail limit the owner's code needs, however many are asked for", async () => {
+    let sent = 0;
+    for (let i = 0; i < 60; i += 1) {
+      jar = new Map();
+      forwardedFor = `198.51.100.${i}`;
+      clock += 50_000;
+      const who = PEOPLE[i % PEOPLE.length]!;
+      await requestLoginCode(IDLE, form({ email: who }));
+      sent = signInWithOtp.mock.calls.length;
+    }
+    expect(sent).toBeLessThanOrEqual(PEOPLE_SENDS_PER_HOUR);
+    await requestLoginCode(IDLE, form({ email: ADMIN }));
+    expect(signInWithOtp).toHaveBeenCalledTimes(sent + 1);
+  });
+
+  it("shares an office line with nine others", async () => {
+    for (const email of PEOPLE) {
+      jar = new Map();
+      expect((await requestLoginCode(IDLE, form({ email }))).status).toBe("code");
+    }
+    expect(signInWithOtp).toHaveBeenCalledTimes(PEOPLE.length);
+  });
+
+  it("uses none of the shared codes when no mail went out", async () => {
+    signInWithOtp.mockResolvedValue({
+      error: { message: "x", code: "over_email_send_rate_limit" },
+    });
+    for (let i = 0; i < 2 * PEOPLE_SENDS_PER_HOUR; i += 1) {
+      jar = new Map();
+      forwardedFor = `198.51.100.${i}`;
+      await requestLoginCode(IDLE, form({ email: PEOPLE[i % PEOPLE.length]! }));
+    }
+    signInWithOtp.mockReset().mockImplementation(accepted);
+    await requestLoginCode(IDLE, form({ email: MEMBER }));
+    expect(signInWithOtp).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts a send that may have gone out, whatever the answer was", async () => {
+    signInWithOtp.mockResolvedValue({ error: { message: "x", code: "unexpected_failure" } });
+    for (let i = 0; i < 2 * PEOPLE_SENDS_PER_HOUR; i += 1) {
+      jar = new Map();
+      forwardedFor = `198.51.100.${i}`;
+      await requestLoginCode(IDLE, form({ email: PEOPLE[i % PEOPLE.length]! }));
+    }
+    expect(signInWithOtp.mock.calls.length).toBeLessThanOrEqual(PEOPLE_SENDS_PER_HOUR);
+  });
+
+  it("always leaves a code that works, and codes for the others, however often one address is asked for", async () => {
+    const sentAt: number[] = [];
+    signInWithOtp.mockImplementation(async () => {
+      sentAt.push(clock);
+      return { error: null };
+    });
+    for (let minute = 0; minute < 180; minute += 1) {
+      jar = new Map();
+      forwardedFor = `198.51.100.${minute % 250}`;
+      await requestLoginCode(IDLE, form({ email: PEOPLE[0]! }));
+      clock += 60_000;
+    }
+    const gaps = sentAt.slice(1).map((at, i) => at - sentAt[i]!);
+    expect(Math.max(...gaps)).toBeLessThan(10 * 60_000);
+    const lastHour = sentAt.filter((at) => clock - at < 60 * 60_000).length;
+    expect(lastHour).toBeLessThanOrEqual(8);
+    await requestLoginCode(IDLE, form({ email: MEMBER }));
+    expect(signInWithOtp).toHaveBeenLastCalledWith(expect.objectContaining({ email: MEMBER }));
+  });
+
+  it("gets a first code even when a stranger keeps asking for three others", async () => {
+    for (let minute = 0; minute < 58; minute += 1) {
+      for (const email of PEOPLE.slice(0, 3)) {
+        jar = new Map();
+        forwardedFor = `198.51.${email.length}.${minute}`;
+        await requestLoginCode(IDLE, form({ email }));
+      }
+      clock += 60_000;
+    }
+    for (const email of PEOPLE.slice(3)) {
+      jar = new Map();
+      forwardedFor = "203.0.113.50";
+      await requestLoginCode(IDLE, form({ email }));
+      expect(signInWithOtp).toHaveBeenLastCalledWith(expect.objectContaining({ email }));
+    }
+  });
+
+  it("gets a new code at once after a failed mail, and after using the last one", async () => {
+    signInWithOtp.mockResolvedValue({ error: { message: "x", code: "unexpected_failure" } });
+    for (let i = 0; i < 2; i += 1) await requestLoginCode(IDLE, form({ email: MEMBER }));
+    signInWithOtp.mockReset().mockImplementation(accepted);
+    for (let i = 0; i < 3; i += 1) {
+      jar = new Map();
+      forwardedFor = `198.51.100.${i}`;
+      await requestLoginCode(IDLE, form({ email: MEMBER }));
+      await verifyLoginCode(IDLE, form({ email: MEMBER, code: "12345678" }));
+    }
+    expect(signInWithOtp).toHaveBeenCalledTimes(3);
   });
 });

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getAdminUser = vi.fn();
 const createClient = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/actions/tasks", () => ({ createTask: vi.fn() }));
 

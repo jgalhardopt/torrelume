@@ -4,8 +4,8 @@ import "server-only";
  * Server-side loaders for the graph.
  *
  * Every read goes through the cookie-backed client (`src/lib/supabase/server.ts`), so RLS
- * decides what comes back: only the admin session sees anything (docs/01 §5). Guest and agent
- * reads use the service client elsewhere and must not import this module. The one service-role
+ * decides what comes back: everything for the owner, for another person what they were given
+ * (docs/01 §5, ADR-0032). Guest and agent reads use the service client elsewhere and must not import this module. The one service-role
  * call here is `signImageUrls`, which signs private cover / board-image objects for rows RLS has
  * already released; `server-only` keeps that key off the browser.
  *
@@ -20,6 +20,7 @@ import { browserStorageUrl } from "@/lib/demo/storage-url";
 import { COVERS_BUCKET } from "@/lib/media/paths";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import type { Person } from "@/lib/supabase/session";
 import { computeAllStats } from "./stats";
 import type {
   BoardImageUrlsById,
@@ -285,18 +286,29 @@ export async function getGraph(
   };
 }
 
-export type AgentRow = Tables<"agents">;
+export type AgentRow = Pick<Tables<"agents">, "id" | "name" | "slug" | "kind">;
 
 /**
  * The executors the slide-over's assignee select offers. Active agents only: a
  * retired agent stays referenced by its old tasks (`on delete set null`, docs/01 §3) but must
  * not be assignable to a new one.
+ *
+ * The table is the owner's (it holds chat ids). Other people get names from the database: every
+ * active one, so a task shows who has it; whom they may give one to is decided when they do.
  */
-export async function getAgents(): Promise<AgentRow[]> {
+export async function getAgents(person: Pick<Person, "role">): Promise<AgentRow[]> {
   const supabase = await createClient();
+  if (person.role === "member") {
+    const { data, error } = await supabase.rpc("agent_names");
+    if (error) fail("agents", error.message);
+    return (data ?? [])
+      .filter((agent) => agent.active)
+      .map(({ id, name, kind }) => ({ id, name, kind, slug: name }))
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+  }
   const { data, error } = await supabase
     .from("agents")
-    .select("*")
+    .select("id, name, slug, kind")
     .eq("active", true)
     .order("kind", { ascending: true })
     .order("name", { ascending: true });

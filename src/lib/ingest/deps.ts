@@ -3,6 +3,7 @@ import "server-only";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createApiKeyLookup } from "@/lib/auth/api-key-lookup";
 import { keyThrottle } from "@/lib/auth/key-throttle";
+import { createSupabaseMoneyStore } from "@/lib/agent-api/money-supabase-store";
 
 import type { IngestDeps } from "./service";
 import { createSupabaseIngestRepository } from "./supabase-repository";
@@ -21,5 +22,6 @@ export function createIngestDeps(): IngestDeps {
     now: () => new Date(),
     lookupApiKey: createApiKeyLookup(client),
     throttle: keyThrottle,
+    money: createSupabaseMoneyStore(client),
   };
 }

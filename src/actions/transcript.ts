@@ -28,7 +28,7 @@ import { summariseTranscript } from "@/lib/crm/transcript";
 import { uuidSchema } from "@/lib/contracts/common";
 import { dbErrorMessage } from "@/lib/db/error-message";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 
 import type { AiSummary } from "@/lib/crm/ai-summary";
 
@@ -135,7 +135,7 @@ export async function logTranscriptCall(input: TranscriptCallInput): Promise<Log
 
 /** A kept transcript, for "Ver transcrição". */
 export async function getCallTranscript(interactionId: string): Promise<GetTranscriptResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = uuidSchema.safeParse(interactionId);
   if (!parsed.success) return fail("validation_failed", tr("Invalid record."));
   const supabase = await createClient();

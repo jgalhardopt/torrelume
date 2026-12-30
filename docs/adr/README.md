@@ -32,6 +32,7 @@ Why the code is the way it is. Code comments cite these records by number and se
 | [0029](0029-call-atlas.md) | Live voice calls with the assistant |
 | [0030](0030-open-source-distribution.md) | How this repository is made |
 | [0031](0031-key-scopes-and-task-ownership.md) | Key scopes, whose task it is, and what may interrupt you |
+| [0032](0032-several-people.md) | Several people in one install: access per project and per part, money apart |
 
 Numbers 0002, 0004, 0007, 0018 and 0019 are missing on purpose. They were about one install's hosting, about how the
 private project was organized, or about a feature that is not part of this one.

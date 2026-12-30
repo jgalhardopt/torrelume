@@ -20,6 +20,8 @@ export interface StepRow {
   /** The follow-up task's state: `null` without a task (or when it was deleted). */
   readonly follow_up_open: boolean | null;
   readonly follow_up_task_id: string | null;
+  /** Who logged it: `owner`, `atlas` or `person:<id>`. */
+  readonly created_by?: string;
   readonly people: readonly { readonly id: string; readonly name: string }[];
 }
 
@@ -89,6 +91,8 @@ export const openStepSchema = z.object({
   project: projectRefSchema.nullable(),
   people: z.array(personRefSchema),
   has_task: z.boolean(),
+  /** Somebody other than the owner wrote it (ADR-0032 D7). */
+  colleague_text: z.boolean(),
   follow_up_task_id: z.string().nullable(),
 });
 export type OpenStep = z.infer<typeof openStepSchema>;
@@ -122,6 +126,7 @@ export function openSteps(
       project: row.project,
       people: [...row.people].sort((a, b) => a.name.localeCompare(b.name, langTag())),
       has_task: row.follow_up_open !== null,
+      colleague_text: row.created_by?.startsWith("person:") ?? false,
       follow_up_task_id: row.follow_up_open === null ? null : row.follow_up_task_id,
     }))
     .sort((a, b) => {

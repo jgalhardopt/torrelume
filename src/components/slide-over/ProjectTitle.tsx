@@ -18,9 +18,10 @@ export interface ProjectTitleProps {
   readonly name: string;
   /** Resolves `true` when the rename landed. */
   readonly onRename: (name: string) => Promise<boolean>;
+  readonly readOnly?: boolean;
 }
 
-export function ProjectTitle({ name, onRename }: ProjectTitleProps) {
+export function ProjectTitle({ name, onRename, readOnly = false }: ProjectTitleProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
   const [saving, setSaving] = useState(false);
@@ -109,26 +110,28 @@ export function ProjectTitle({ name, onRename }: ProjectTitleProps) {
     <div className="flex min-w-0 items-start gap-1">
       {/* Titles wrap, never truncate. */}
       <h2 className="text-text min-w-0 text-xl font-semibold wrap-anywhere">{shown}</h2>
-      <button
-        type="button"
-        className={cx(BUTTON_QUIET, "px-2")}
-        aria-label={tr("Rename project {shown}", { shown })}
-        title={tr("Rename")}
-        data-testid="project-rename-button"
-        onClick={() => {
-          setDraft(shown);
-          setEditing(true);
-        }}
-      >
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none">
-          <path
-            d="M11.3 2.3a1.5 1.5 0 0 1 2.1 2.1L5.6 12.2l-2.9.8.8-2.9 7.8-7.8Z"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+      {readOnly ? null : (
+        <button
+          type="button"
+          className={cx(BUTTON_QUIET, "px-2")}
+          aria-label={tr("Rename project {shown}", { shown })}
+          title={tr("Rename")}
+          data-testid="project-rename-button"
+          onClick={() => {
+            setDraft(shown);
+            setEditing(true);
+          }}
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none">
+            <path
+              d="M11.3 2.3a1.5 1.5 0 0 1 2.1 2.1L5.6 12.2l-2.9.8.8-2.9 7.8-7.8Z"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

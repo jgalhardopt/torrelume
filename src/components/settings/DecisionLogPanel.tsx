@@ -2,7 +2,7 @@ import { tr } from "@/i18n/pages";
 import { EmptyState } from "@/components/ui";
 import { formatDateTimeShort, formatMoney, formatNumber } from "@/lib/format";
 import { atlasChannelLabel } from "@/lib/format/labels-extra";
-import type { CostRollup, DecisionRow } from "@/app/(admin)/settings/data";
+import type { CostRollup, DecisionRow } from "@/app/(app)/(admin)/settings/data";
 
 import { Cell } from "./Cell";
 import { VerdictBadge } from "./VerdictBadge";

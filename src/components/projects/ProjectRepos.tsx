@@ -12,6 +12,7 @@
  * primary is meaningful), no metadata cache, no label — a repo is `owner/name`, full stop.
  */
 import { tr } from "@/i18n/work";
+import { useIsOwner } from "@/components/people/viewer-context";
 import { useCallback, useEffect, useState } from "react";
 import {
   addProjectRepo,
@@ -56,6 +57,8 @@ function GithubGlyph() {
 }
 
 export function ProjectRepos({ projectId }: ProjectReposProps) {
+  // Agents work in these repositories, so only the owner changes them.
+  const owner = useIsOwner();
   const [repos, setRepos] = useState<readonly ProjectRepoRow[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,20 +139,22 @@ export function ProjectRepos({ projectId }: ProjectReposProps) {
             MAX_PROJECT_REPOS,
           })}
         </SectionLabel>
-        <button
-          type="button"
-          className={BUTTON_QUIET}
-          aria-expanded={adding}
-          disabled={busy || atCap}
-          title={
-            atCap
-              ? tr("Maximum of {MAX_PROJECT_REPOS} repositories.", { MAX_PROJECT_REPOS })
-              : undefined
-          }
-          onClick={() => setAdding((open) => !open)}
-        >
-          {adding ? tr("Cancel") : tr("Add")}
-        </button>
+        {owner ? (
+          <button
+            type="button"
+            className={BUTTON_QUIET}
+            aria-expanded={adding}
+            disabled={busy || atCap}
+            title={
+              atCap
+                ? tr("Maximum of {MAX_PROJECT_REPOS} repositories.", { MAX_PROJECT_REPOS })
+                : undefined
+            }
+            onClick={() => setAdding((open) => !open)}
+          >
+            {adding ? tr("Cancel") : tr("Add")}
+          </button>
+        ) : null}
       </div>
 
       {load === "loading" ? <Skeleton label={tr("Loading the repositories")} /> : null}
@@ -177,12 +182,14 @@ export function ProjectRepos({ projectId }: ProjectReposProps) {
       {load === "ready" && repos.length === 0 && !busy ? (
         <div className="space-y-1">
           <p className="text-text-muted text-sm">{tr("No linked repositories.")}</p>
-          <p className="text-text-muted text-xs">
-            {tr(
-              "Link up to {MAX_PROJECT_REPOS} GitHub repositories; delegated tasks work in the primary one.",
-              { MAX_PROJECT_REPOS },
-            )}
-          </p>
+          {owner ? (
+            <p className="text-text-muted text-xs">
+              {tr(
+                "Link up to {MAX_PROJECT_REPOS} GitHub repositories; delegated tasks work in the primary one.",
+                { MAX_PROJECT_REPOS },
+              )}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -203,15 +210,17 @@ export function ProjectRepos({ projectId }: ProjectReposProps) {
             {repo.ordinal === 1 ? (
               <span className="text-text-muted shrink-0 text-xs">{tr("primary")}</span>
             ) : null}
-            <button
-              type="button"
-              className={cx(BUTTON_QUIET, "control-sm")}
-              aria-label={tr("Remove {repo_name}", { repo_name: repo.repo_name })}
-              disabled={busy}
-              onClick={() => void run(() => deleteProjectRepo(repo.id))}
-            >
-              {tr("Remove")}
-            </button>
+            {owner ? (
+              <button
+                type="button"
+                className={cx(BUTTON_QUIET, "control-sm")}
+                aria-label={tr("Remove {repo_name}", { repo_name: repo.repo_name })}
+                disabled={busy}
+                onClick={() => void run(() => deleteProjectRepo(repo.id))}
+              >
+                {tr("Remove")}
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -132,6 +132,8 @@ import {
   type FocusCandidate,
   type Rect,
 } from "./readable-zoom";
+import { useViewer } from "@/components/people/viewer-context";
+import { accessTo } from "@/lib/people/viewer";
 import { EmptyCanvas } from "./EmptyCanvas";
 import { usePhone } from "@/hooks/usePhone";
 import type { FirstStepsDone } from "@/lib/sala/first-steps";
@@ -309,7 +311,9 @@ function CanvasFlow({ snapshot, onSelectProject, onError, firstSteps = null }: C
   const searchParams = useSearchParams();
   const phone = usePhone();
   // Under 40rem the canvas only reads: see `canvas-mode.ts`.
-  const interaction = useMemo(() => canvasInteraction(phone), [phone]);
+  const viewer = useViewer();
+  const owner = viewer.role === "owner";
+  const interaction = useMemo(() => canvasInteraction(phone, owner), [phone, owner]);
   const { editable, nodesDraggable, nodesConnectable, deleteKeyCode } = interaction;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { getNode, screenToFlowPosition, setViewport, getViewport } = useReactFlow<
@@ -551,6 +555,7 @@ function CanvasFlow({ snapshot, onSelectProject, onError, firstSteps = null }: C
         dimmedIds,
         coverUrls: snapshot.coverUrls,
         pendingSizes: liveSizePending,
+        workClosed: (projectId) => accessTo(viewer, projectId).work === "none",
       }),
       ...toTagNodes(snapshot.tags, snapshot.projectTags, snapshot.projects, liveTagPending, {
         activeSlug: activeTagSlug,
@@ -570,6 +575,7 @@ function CanvasFlow({ snapshot, onSelectProject, onError, firstSteps = null }: C
       ),
     ],
     [
+      viewer,
       snapshot.projects,
       snapshot.stats,
       snapshot.coverUrls,
@@ -1822,7 +1828,9 @@ function CanvasFlow({ snapshot, onSelectProject, onError, firstSteps = null }: C
             </p>
           )}
 
-          {snapshot.projects.length === 0 ? <EmptyCanvas firstSteps={firstSteps} /> : null}
+          {snapshot.projects.length === 0 ? (
+            <EmptyCanvas firstSteps={firstSteps} owner={owner} />
+          ) : null}
 
           {/* The slide-over is rendered by `Workspace`: a master-list row click
             opens the same `?project=&task=` panel, so it cannot live inside the canvas. */}

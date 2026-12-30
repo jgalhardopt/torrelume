@@ -31,6 +31,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { InboxDrawer } from "@/components/inbox";
 import { cx } from "@/components/ui";
+import { useIsOwner } from "@/components/people/viewer-context";
 import type { GraphSnapshot, ProjectRow } from "@/lib/data/types";
 import type { TaskRow } from "@/lib/tasks/sort";
 import { homeUrl, replaceUrl } from "@/lib/url/replace-url";
@@ -43,9 +44,9 @@ import {
   INBOX_PARAM,
   INLINE_CANDIDATES,
   LISTA,
-  MORE_ITEMS,
   NAV_GROUP_LABEL,
   currentNav,
+  moreItems,
   type GroupedNavItem,
   type NavKey,
 } from "./nav-items";
@@ -101,6 +102,16 @@ export interface ShellNavValue {
 }
 
 const ShellNavContext = createContext<ShellNavValue | null>(null);
+
+function SignOut() {
+  return (
+    <form action="/logout" method="post">
+      <button type="submit" data-testid="sign-out" className={cx(MENU_ITEM, "w-full")}>
+        {tr("Sign out")}
+      </button>
+    </form>
+  );
+}
 
 /** The shared nav state, or `null` outside a `ShellNav` (a bare `TopBar` wraps itself). */
 export function useShellNav(): ShellNavValue | null {
@@ -164,14 +175,16 @@ export function ShellNav({
 }: ShellNavProps) {
   const searchParams = useSearchParams();
   const { view, setView } = useShellView();
+  // Approvals, Triage and Mail are the owner's: nothing is asked for another person.
+  const owner = useIsOwner();
   const read = useNavCounts({
     pathname,
-    approvals: givenApprovals === undefined,
-    inbox: givenInbox === undefined,
+    approvals: owner && givenApprovals === undefined,
+    inbox: owner && givenInbox === undefined,
   });
   const approvalsCount = givenApprovals === undefined ? read.approvals : givenApprovals;
   const inboxCount = givenInbox === undefined ? read.inbox : givenInbox;
-  const readMail = useMailUnread(givenMail === undefined, pathname);
+  const readMail = useMailUnread(owner && givenMail === undefined, pathname);
   const mailUnread = givenMail === undefined ? readMail.total : givenMail;
   const mailSetUp = readMail.setUp;
   const home = pathname === "/";
@@ -181,9 +194,11 @@ export function ShellNav({
   const [inlineCount, setInlineCount] = useState(0);
   // An Atlas that is not set up stays in the menu, marked, and takes no room in the bar.
   const atlas = hasAtlas(useAtlasSetup());
+  const entries = moreItems(owner);
   const candidates = useMemo(
-    () => (atlas ? INLINE_CANDIDATES : INLINE_CANDIDATES.filter((item) => item.key !== "atlas")),
-    [atlas],
+    () =>
+      INLINE_CANDIDATES.filter((item) => entries.includes(item) && (atlas || item.key !== "atlas")),
+    [atlas, entries],
   );
   const inlineMore = useMemo(
     () => candidates.slice(0, inlineCount).map((item) => item.key),
@@ -197,7 +212,7 @@ export function ShellNav({
   // shared link does not reopen it. A later `?inbox=1` on this page (⌘K's Inbox row)
   // opens it too, and `&task=<id>` (an unfiled task's link, as in the Sala's rows) opens it on
   // that task.
-  const hasInbox = inbox !== null;
+  const hasInbox = owner && inbox !== null;
   const askedInbox = hasInbox && searchParams.get(INBOX_PARAM) === "1";
   const askedTask =
     askedInbox && searchParams.get(PROJECT_PARAM) === null ? searchParams.get(TASK_PARAM) : null;
@@ -302,36 +317,43 @@ export function ShellNav({
         </Link>
         {/* The entries under their group's heading (Comunicação, Supervisão, Sistema),
             the same groups the top bar draws. A heading is text, not a stop for the keyboard. */}
-        {MORE_ITEMS.filter((item) => !hideInMenu.includes(item.key)).map((item, index, shown) => (
-          <Fragment key={item.key}>
-            {index === 0 || shown[index - 1]?.group !== item.group ? (
-              <div
-                data-testid={`more-group-${item.group}`}
-                className={cx("label text-text-muted px-3 pb-0.5", index === 0 ? "pt-1" : "pt-2")}
-              >
-                {NAV_GROUP_LABEL[item.group]}
-              </div>
-            ) : null}
-            <Link
-              href={item.href}
-              prefetch={false}
-              aria-current={current === item.key ? "page" : undefined}
-              // Atividade keeps the id it had in the bar.
-              data-testid={item.key === "activity" ? "activity-button" : `more-${item.key}`}
-              aria-label={item.key === "correio" && mailSetUp ? correioName(mailUnread) : undefined}
-              className={cx(MENU_ITEM, current === item.key && MENU_ITEM_CURRENT)}
-            >
-              <NavIcon name={item.key} />
-              {item.label}
-              {item.key === "correio" && mailSetUp ? <MailFigure value={mailUnread} menu /> : null}
-              {(item.key === "atlas" && !atlas) || (item.key === "correio" && !mailSetUp) ? (
-                <span className="text-text-muted ml-auto pl-3 text-xs">{tr("Not set up")}</span>
+        {entries
+          .filter((item) => !hideInMenu.includes(item.key))
+          .map((item, index, shown) => (
+            <Fragment key={item.key}>
+              {index === 0 || shown[index - 1]?.group !== item.group ? (
+                <div
+                  data-testid={`more-group-${item.group}`}
+                  className={cx("label text-text-muted px-3 pb-0.5", index === 0 ? "pt-1" : "pt-2")}
+                >
+                  {NAV_GROUP_LABEL[item.group]}
+                </div>
               ) : null}
-            </Link>
-          </Fragment>
-        ))}
+              <Link
+                href={item.href}
+                prefetch={false}
+                aria-current={current === item.key ? "page" : undefined}
+                // Atividade keeps the id it had in the bar.
+                data-testid={item.key === "activity" ? "activity-button" : `more-${item.key}`}
+                aria-label={
+                  item.key === "correio" && mailSetUp ? correioName(mailUnread) : undefined
+                }
+                className={cx(MENU_ITEM, current === item.key && MENU_ITEM_CURRENT)}
+              >
+                <NavIcon name={item.key} />
+                {item.label}
+                {item.key === "correio" && mailSetUp ? (
+                  <MailFigure value={mailUnread} menu />
+                ) : null}
+                {(item.key === "atlas" && !atlas) || (item.key === "correio" && !mailSetUp) ? (
+                  <span className="text-text-muted ml-auto pl-3 text-xs">{tr("Not set up")}</span>
+                ) : null}
+              </Link>
+            </Fragment>
+          ))}
         <div role="separator" className="border-border mx-2 my-1 border-t" />
-        <HelpButton className={MENU_ITEM} />
+        {/* The manual is the owner's. Another person has no settings page, so the way out is here. */}
+        {owner ? <HelpButton className={MENU_ITEM} /> : <SignOut />}
       </MenuPopover>
 
       <CommandPalette snapshot={snapshot} />

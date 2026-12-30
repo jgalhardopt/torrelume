@@ -10,6 +10,7 @@ export const OPEN_API: readonly string[] = [
   "atlas/chat",
   "atlas/runs/[^/]+/(?:approval|stop)",
   "atlas/sessions(?:/[^/]+(?:/messages)?)?",
+  "demo/as",
   "demo/supabase/.+",
   "health",
   "log",

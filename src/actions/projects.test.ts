@@ -4,7 +4,7 @@ const getAdminUser = vi.fn();
 const createClient = vi.fn();
 const revalidatePath = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 

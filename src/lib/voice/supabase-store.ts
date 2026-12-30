@@ -299,7 +299,7 @@ function lookups(client: Client): CallLookups {
         "tasks.get",
         await client
           .from("tasks")
-          .select("id, title, project_id, status, description_md, origin, source")
+          .select("id, title, project_id, status, description_md, origin, source, edited_by")
           .eq("id", id)
           .is("deleted_at", null)
           .maybeSingle(),
@@ -314,6 +314,7 @@ function lookups(client: Client): CallLookups {
         description: row.description_md,
         origin: row.origin,
         source: row.source,
+        colleague: row.edited_by !== null,
       };
     },
     async event(id) {

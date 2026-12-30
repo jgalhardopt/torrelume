@@ -34,6 +34,9 @@
 	handle_path /rest/v1/* {
 		reverse_proxy rest:3000 {
 			import client
+			# An exact count goes by the row rules. The planner's own estimate does not: it counts rows that
+			# whoever asks may not read. Each value of the header is changed, also when it comes twice.
+			header_up Prefer (?i)count\s*=\s*\W?(planned|estimated) count=exact
 		}
 	}
 	# Realtime finds its tenant in the first part of the host name.

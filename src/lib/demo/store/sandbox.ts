@@ -102,6 +102,27 @@ export class Sandbox {
     this.used = used;
   }
 
+  /**
+   * All of `run` or none of it, as a database function is: when it throws, the tables are what they
+   * were before. Rows are never changed in place, so the lists of before are enough to go back to.
+   */
+  atomically<T>(run: () => T): T {
+    const own = new Map(this.own);
+    const sizes = new Map(this.sizes);
+    const { used, sequence } = this;
+    try {
+      return run();
+    } catch (error) {
+      this.own.clear();
+      for (const [table, rows] of own) this.own.set(table, rows);
+      this.sizes.clear();
+      for (const [row, size] of sizes) this.sizes.set(row, size);
+      this.used = used;
+      this.sequence = sequence;
+      throw error;
+    }
+  }
+
   note<T extends Json>(name: string, fallback: T): T {
     return (this.notes.get(name)?.value as T | undefined) ?? fallback;
   }

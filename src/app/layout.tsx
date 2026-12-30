@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ClientErrorListener } from "@/components/shell/ClientErrorListener";
 import { DemoBanner } from "@/components/shell/DemoBanner";
+import { currentSeeAs } from "@/lib/demo/current-as";
 import { UpdatePrompt } from "@/components/shell/UpdatePrompt";
 import { DEMO_MODE } from "@/lib/demo/flag";
 import { demoMetadata } from "@/lib/demo/metadata";
@@ -67,11 +68,11 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html {...htmlSettings()} className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
       <body className="bg-bg text-text min-h-dvh overflow-x-hidden antialiased">
-        {DEMO_MODE ? <DemoBanner /> : null}
+        {DEMO_MODE ? <DemoBanner seeAs={await currentSeeAs()} /> : null}
         {children}
         <ClientErrorListener />
         <UpdatePrompt />

@@ -14,6 +14,8 @@
  * component renders the empty list, the no-match list and the full list.
  */
 import { tr } from "@/i18n/crm";
+import { useViewer } from "@/components/people/viewer-context";
+import { strongest } from "@/lib/people/viewer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -68,6 +70,10 @@ export function ContactsDirectory({
   phoneCountry,
   now,
 }: ContactsDirectoryProps) {
+  const viewer = useViewer();
+  const owner = viewer.role === "owner";
+  // Another person adds people inside a project: a card in no project is nobody's but the owner's.
+  const mayCreate = owner || (tab === "organizacoes" && strongest(viewer, "clients") === "write");
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>("active");
@@ -150,7 +156,7 @@ export function ContactsDirectory({
           </Chip>
         </nav>
         <div className="flex flex-wrap gap-2">
-          {people && !creating ? (
+          {owner && people && !creating ? (
             <button
               type="button"
               className={BUTTON}
@@ -160,7 +166,7 @@ export function ContactsDirectory({
               {importing ? tr("Close import") : tr("Import")}
             </button>
           ) : null}
-          {importing ? null : (
+          {importing || !mayCreate ? null : (
             <button
               type="button"
               className={creating ? BUTTON : BUTTON_PRIMARY}
@@ -213,13 +219,17 @@ export function ContactsDirectory({
           title={people ? tr("No people yet.") : tr("No organizations yet.")}
           description={
             people
-              ? tr(
-                  "Add clients, suppliers and decision makers; or add them from a project, under People.",
-                )
+              ? owner
+                ? tr(
+                    "Add clients, suppliers and decision makers; or add them from a project, under People.",
+                  )
+                : tr(
+                    "The people of your projects show up here. Add them in a project, under People.",
+                  )
               : tr("An organization groups a company's people and its email domains.")
           }
           action={
-            creating ? undefined : (
+            creating || !mayCreate ? undefined : (
               <button type="button" className={BUTTON_PRIMARY} onClick={() => setCreating(true)}>
                 {people ? tr("New person") : tr("New organization")}
               </button>

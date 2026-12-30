@@ -104,6 +104,20 @@ vi.mock("@/actions/attachments", () => ({
   deleteAttachment: vi.fn(async () => ({ ok: true })),
 }));
 
+// The project's money loads itself too: nothing written down here.
+vi.mock("@/actions/money", () => ({
+  getProjectMoney: vi.fn(async () => ({
+    ok: true,
+    summary: null,
+    lines: [],
+    notes: 0,
+    reports: 0,
+  })),
+  saveProjectMoney: vi.fn(async () => ({ ok: true })),
+  saveMoneyLine: vi.fn(async () => ({ ok: true })),
+  deleteMoneyLine: vi.fn(async () => ({ ok: true })),
+}));
+
 // The phase card and the reports tab load through their own Server Actions.
 const setProjectPhase = vi.fn(async () => ({
   ok: true as const,
@@ -715,7 +729,7 @@ describe("SlideOver — mutations", () => {
     renderSlideOver(`project=${PROJECT}`);
 
     expect(screen.getByTestId("project-notes-log")).toBeInTheDocument();
-    expect(listNotes).toHaveBeenCalledWith(PROJECT);
+    expect(listNotes).toHaveBeenCalledWith(PROJECT, { is_money: false });
   });
 
   it("surfaces a failed action as inline error text", async () => {

@@ -98,6 +98,9 @@ export function TaskForm({
       for (const key of Object.keys(EMPTY) as (keyof TaskFormValues)[]) {
         if (touched.has(key)) next[key] = draft[key];
       }
+      // Rewriting the description takes a colleague's mark off the task (ADR-0032 D7), so the title goes
+      // with it as it was on screen: one that a colleague changed meanwhile was never read here.
+      if (touched.has("description_md")) next.title = title;
       onSubmit(next as unknown as Partial<TaskFormValues>);
       return;
     }

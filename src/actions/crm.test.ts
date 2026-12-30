@@ -10,7 +10,7 @@ const getAdminUser = vi.fn();
 const createClient = vi.fn();
 const createTask = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/actions/tasks", () => ({ createTask }));
 
@@ -19,6 +19,7 @@ const {
   linkContact,
   listProjectConversations,
   logInteraction,
+  unlinkContact,
   updateContact,
   updateProjectContact,
 } = await import("./crm");
@@ -158,6 +159,63 @@ describe("addNewContactToProject", () => {
     expect(result.ok).toBe(false);
     expect(ops.map((op) => op.table)).toEqual(["contacts", "project_contacts", "contacts"]);
     expect(ops[2]?.delete).toBe(true);
+  });
+});
+
+describe("addNewContactToProject by another person", () => {
+  const input = {
+    project_id: PROJECT,
+    name: "Tomas",
+    emails: ["tomas@fennimoor.example"],
+    role: "decisor",
+  };
+  const act = async (error: { code: string; message: string } | null) => {
+    getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+    const ops = mockSupabase([ok([])]);
+    const rpc = vi.fn(async () => ({ data: error === null ? TOMAS : null, error }));
+    createClient.mockResolvedValue({ ...(await createClient()), rpc });
+    const result = await addNewContactToProject(input);
+    // Only the check of the addresses: the rest is one function, all or nothing.
+    expect(ops.map((op) => op.table)).toEqual(["contact_emails"]);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      "person_new_contact",
+      expect.objectContaining({ p_project_id: PROJECT, p_emails: input.emails }),
+    );
+    return result;
+  };
+
+  it("makes the card, its addresses and the link in one step", async () => {
+    expect(await act(null)).toEqual({ ok: true, id: TOMAS });
+  });
+
+  it("says that an address is taken, also by a card out of their sight", async () => {
+    expect(await act({ code: "23505", message: "duplicate" })).toMatchObject({
+      ok: false,
+      error: { details: { reason: "email_taken" } },
+    });
+  });
+
+  it("says that they may not", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await act({ code: "42501", message: "row-level security" })).ok).toBe(false);
+  });
+});
+
+describe("a card that may be read and not changed", () => {
+  it("does not say that its addresses were saved", async () => {
+    mockSupabase([
+      ok([]), // nobody else has it
+      ok([{ email: "a@fennimoor.example" }, { email: "b@fennimoor.example" }]),
+      ok(),
+      ok([]), // the row rules let no row through
+    ]);
+    expect((await updateContact(TOMAS, { emails: ["a@fennimoor.example"] })).ok).toBe(false);
+  });
+
+  it("nor that a person left the project", async () => {
+    getAdminUser.mockResolvedValue({ ...ADMIN, role: "member" });
+    mockSupabase([ok([])]);
+    expect(await unlinkContact(PROJECT, TOMAS)).toMatchObject({ error: { code: "not_found" } });
   });
 });
 

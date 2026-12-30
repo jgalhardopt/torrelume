@@ -76,6 +76,19 @@ export default async function SettingsPage() {
         )}
       />
 
+      <section className="panel rounded-panel flex flex-wrap items-center gap-3 p-4 sm:p-6">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="text-text text-base font-semibold">{tr("People")}</h2>
+          <p className="text-text-muted mt-1 text-sm">
+            {tr(
+              "Let other people in, and choose the projects and the parts each of them may open.",
+            )}
+          </p>
+        </div>
+        <Link href="/settings/people" className={BUTTON} data-testid="settings-people">
+          {tr("Open People")}
+        </Link>
+      </section>
       {agents.ok ? <AgentsPanel agents={agents.value} /> : <SectionError title={tr("Agents")} />}
       {apiKeys.ok ? (
         <ApiKeysPanel apiKeys={apiKeys.value} />

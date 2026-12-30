@@ -8,14 +8,17 @@ import { DEMO_SERVICE_KEY, MAX_BODY_BYTES } from "../constants";
 import { DEMO_SUPABASE_URL } from "../flag";
 import { DEMO_REFUSED_CODE, DemoRefused, isDemoRefused } from "../refusal";
 import { markRefused } from "../refused-cookie";
+import { demoPersonEmail } from "../see-as";
+import { personId } from "../seed/studio";
 import { DEMO_ACCESS_TOKEN, demoUser } from "../session";
 import { requestContext, visitorUserId, type VisitorContext } from "../visitor";
 import { demoStore } from "./global";
 import { parseSelect } from "./parse";
 import { parseQuery, projection, runQuery, type RowSource } from "./query";
 import { runRpc } from "./rpc";
+import { PersonRules } from "./rules";
 import type { SandboxStore } from "./sandbox";
-import { REFUSED_RPCS, SUPPORTED_RPCS, type SupportedRpc } from "./schema";
+import { PERSON_RPCS, REFUSED_RPCS, SUPPORTED_RPCS, type SupportedRpc } from "./schema";
 import { StoreError, unsupported, type Json, type Row } from "./types";
 import { accessOf, deleteRows, insertRows, updateRows } from "./write";
 import { Work } from "./work";
@@ -120,9 +123,18 @@ const isSignedIn = (request: Request): boolean =>
 
 function auth(request: Request, path: string[], { context }: DemoRequestOptions): Response {
   if (path[0] === "user" && request.method === "GET") {
-    return bearer(request) === DEMO_ACCESS_TOKEN
-      ? Response.json(demoUser(visitorUserId(context.visitor)))
-      : Response.json({ code: 401, error_code: "no_session", msg: "no session" }, { status: 401 });
+    if (bearer(request) !== DEMO_ACCESS_TOKEN) {
+      return Response.json(
+        { code: 401, error_code: "no_session", msg: "no session" },
+        { status: 401 },
+      );
+    }
+    const as = context.as ?? null;
+    return Response.json(
+      as === null
+        ? demoUser(visitorUserId(context.visitor))
+        : demoUser(personId(as), demoPersonEmail(as)),
+    );
   }
   if (path[0] === "logout") return new Response(null, { status: 204 });
   // Sign-in codes, password changes, token refreshes: there is nobody to sign in.
@@ -148,11 +160,18 @@ function restRequest(
   const userId = visitorUserId(context.visitor);
   let sandbox = existing;
   const work = new Work();
-  const source: RowSource = (table) =>
-    table === "profiles"
-      ? // The signed-in visitor is the one admin of their own demo.
-        [{ ...(baseline.tables.profiles?.[0] ?? {}), id: userId }]
-      : (sandbox?.rows(table) ?? baseline.tables[table] ?? []);
+  // The visitor is the one admin of their own demo; the four colleagues are the same for everybody.
+  const profiles = (baseline.tables.profiles ?? []).map((row) =>
+    row.role === "admin" ? { ...row, id: userId } : row,
+  );
+  /** Every row: what the owner reads, and the server with its own key. */
+  const all: RowSource = (table) =>
+    table === "profiles" ? profiles : (sandbox?.rows(table) ?? baseline.tables[table] ?? []);
+  // "See as": the visitor's session answers as the colleague they chose. The service key reads everything, as
+  // the service role does in a real database.
+  const as = bearer(request) === DEMO_ACCESS_TOKEN ? (context.as ?? null) : null;
+  const rules = as === null ? undefined : new PersonRules(personId(as), all, now, work);
+  const source: RowSource = rules === undefined ? all : (table) => rules.visible(table);
   const open = () => (sandbox ??= store.open(context.visitor, context.ip));
 
   if (path[0] === "rpc") {
@@ -161,13 +180,18 @@ function restRequest(
     if (!(SUPPORTED_RPCS as readonly string[]).includes(name)) {
       throw unsupported(`the function "${name.slice(0, 60)}"`);
     }
+    if (rules !== undefined && !PERSON_RPCS.has(name as SupportedRpc)) {
+      throw new StoreError(403, "42501", `permission denied for function ${name}`);
+    }
     const args = request.method === "GET" ? Object.fromEntries(url.searchParams) : (body ?? {});
     return Response.json(
       runRpc(name as SupportedRpc, args as Record<string, Json>, {
         source,
+        all,
         sandbox: open,
         now,
         work,
+        ...(rules === undefined ? {} : { rules }),
       }),
     );
   }
@@ -208,18 +232,20 @@ function restRequest(
         },
         now,
         work,
+        rules,
       );
       break;
     }
     case "PATCH":
-      written = updateRows(open(), table, query.where, body, now, work);
+      written = updateRows(open(), table, query.where, body, now, work, rules);
       break;
     case "DELETE":
-      written = deleteRows(open(), table, query.where, now, work);
+      written = deleteRows(open(), table, query.where, now, work, rules);
       break;
     default:
       throw unsupported(`the method ${request.method}`);
   }
+  rules?.forget();
 
   const created = request.method === "POST";
   if (!prefer.includes("return=representation")) {

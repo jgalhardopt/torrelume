@@ -49,11 +49,26 @@ Its panel has two sides. On the left is what the project is: phase, context, goa
 
 Install the app from the browser's menu. Approvals, the control room, the list, mail and calls are made for a phone. The canvas is for looking.
 
-## 3. The assistant
+## 3. Other people
+
+You own the install. Under **Settings → People** you let others in, up to about ten.
+
+1. **Let somebody in**: a name and an e-mail address. No invitation is sent. Tell them the address of the app; they enter their e-mail there and get a code. They see nothing yet.
+2. **Give access**: one project or all of them, and for each part of a project whether it is closed, read or write. The parts are **Work** (tasks, calendar), **Documents** (notes, reports, links), **Clients** (contacts, conversations) and **Money**. Before you save, the form says how many tasks, notes, reports and conversations that opens: they were written when nobody else could read them.
+3. Four roles fill the form in for you: project lead, team, accounts and reader. Money is never ticked by a role except accounts.
+4. **Departments** carry access too: give one a project, and everybody in it has it from the moment they join.
+
+**Money** is a part of every project: the agreed value, and lines of income and cost that are planned, invoiced or paid. A note can be filed under Money, and is then read with that right and not with Documents. It is a record, not invoicing.
+
+A person you let in gets the canvas, the list, contacts, search, and the calendar to read, each with their projects only. A part that is closed says so. What they write carries their name. A task they wrote or changed is marked for you and for your agents, and no worker starts on it until you accept the text. They cannot delete a task for good, hand work to an agent, or open mail, the assistant or the settings. With Work on a project they can read what an agent asked about one of its tasks; answering is yours.
+
+**End all access** signs them out everywhere at once and asks who takes their open tasks. Nothing they wrote is deleted. If the same address is let in again later, the app asks whether it is the same person: the same person gets the account back, somebody else gets a new one, and the earlier name stays on what was written.
+
+## 4. The assistant
 
 Atlas is optional ([integrations.md](integrations.md#hermes-and-atlas)). It tells you what is urgent, reads you the briefing, and does what you ask: create a task, write a note, log a call. It says what it did. It cannot send mail or delete anything, and it can decide an approval only if you gave its key that scope.
 
-## 4. AI workers
+## 5. AI workers
 
 1. You write a task with enough detail for someone who was not there.
 2. You press **Delegate**, or the agent takes the task itself over MCP.
@@ -63,11 +78,11 @@ Atlas is optional ([integrations.md](integrations.md#hermes-and-atlas)). It tell
 
 An agent with a mandate sees only its projects, and stops when the mandate is paused or ends.
 
-## 5. Other systems
+## 6. Other systems
 
 [Webhooks](webhooks-and-ingest.md) bring work in. The [Agent API](agent-api.md) and [MCP](mcp.md) do the rest.
 
-## 6. When something is wrong
+## 7. When something is wrong
 
 | You see | It means |
 | --- | --- |

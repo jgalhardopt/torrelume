@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   decideRoute,
@@ -9,6 +10,7 @@ import {
   safeNextPath,
   START_PATH,
   type RouteUser,
+  isMemberPath,
 } from "./routing";
 
 const admin: RouteUser = { id: "u-1", email: "owner@example.com", isAdmin: true };
@@ -70,7 +72,7 @@ describe("decideRoute", () => {
   });
 
   it("sends a signed-in non-admin to /403", () => {
-    expect(decideRoute("/", stranger)).toEqual({ kind: "redirect", to: "/403" });
+    expect(decideRoute("/settings", stranger)).toEqual({ kind: "redirect", to: "/403" });
   });
 
   it("lets a signed-in non-admin reach /403 and /login without a loop", () => {
@@ -183,5 +185,37 @@ describe("bounceNextPath", () => {
     expect(bounceNextPath("/", "?q=a b")).toBe("/");
     expect(bounceNextPath("/", "?q=a\\b")).toBe("/");
     expect(bounceNextPath("/search", `?q=${"x".repeat(600)}`)).toBe("/search");
+  });
+});
+
+describe("pages for other people (ADR-0032)", () => {
+  const ana = { id: "a", email: "ana@example.com", isAdmin: false };
+
+  it("are the four that ask who is reading; the owner's stay closed, and the start page sends them home", () => {
+    for (const path of ["/", "/calendario", "/contactos", "/contactos/x", "/search"]) {
+      expect(decideRoute(path, ana)).toEqual({ kind: "allow" });
+    }
+    for (const path of ["/settings", "/correio", "/atlas", "/approvals", "/sentinela", "/manual"]) {
+      expect(isMemberPath(path)).toBe(false);
+      expect(decideRoute(path, ana)).toEqual({ kind: "redirect", to: "/403" });
+    }
+    expect(decideRoute("/sala", ana)).toEqual({ kind: "redirect", to: "/" });
+    expect(decideRoute("/sala", { ...ana, isAdmin: true })).toEqual({ kind: "allow" });
+  });
+
+  it("and every page outside the owner's group is one of them", () => {
+    const pages = readdirSync("src/app/(app)", { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== "(admin)")
+      .map((entry) => entry.name);
+    expect(pages.sort()).toEqual(["calendario", "contactos", "search"]);
+    for (const page of pages) expect(isMemberPath(`/${page}`)).toBe(true);
+  });
+
+  it("open by first segment, and nothing beside them", () => {
+    const paths = new Set(["sala"]);
+    expect(decideRoute("/sala", ana, paths)).toEqual({ kind: "allow" });
+    expect(decideRoute("/sala/x", ana, paths)).toEqual({ kind: "allow" });
+    expect(decideRoute("/salas", ana, paths)).toEqual({ kind: "redirect", to: "/403" });
+    expect(decideRoute("/settings/sala", ana, paths)).toEqual({ kind: "redirect", to: "/403" });
   });
 });

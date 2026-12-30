@@ -22,9 +22,10 @@ import {
   type Report,
 } from "@/lib/contracts/report";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { dbErrorMessage } from "@/lib/db/error-message";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 
-import type { ActionError, ActionErrorCode } from "./projects";
+import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
 
 const UNAUTHORIZED = tr("Admin session required.");
 /** A project with more versions than this shows the newest ones (and says so). */
@@ -37,7 +38,10 @@ const fail = (code: ActionErrorCode, message: string): Failure => ({
 });
 
 /** One version, without its body. */
-export type ReportMeta = Omit<Report, "body_md">;
+export type ReportMeta = Omit<Report, "body_md"> & {
+  /** Filed under Money (ADR-0032 D5). */
+  readonly is_money?: boolean;
+};
 
 export type ListReportsResult =
   | { readonly ok: true; readonly reports: readonly ReportMeta[]; readonly truncated: boolean }
@@ -57,15 +61,16 @@ const metaSchema = z.object({
   author_kind: reportAuthorKindSchema,
   author_agent_id: uuidSchema.nullable(),
   author_mandate_id: uuidSchema.nullable(),
+  is_money: z.boolean().default(false),
   created_at: isoDatetimeSchema,
 });
 
 const META_COLUMNS =
-  "id, series_id, version, project_id, task_id, title, superseded_by, author_kind, author_agent_id, author_mandate_id, created_at";
+  "id, series_id, version, project_id, task_id, title, superseded_by, author_kind, author_agent_id, author_mandate_id, is_money, created_at";
 
 export async function listProjectReports(projectId: string): Promise<ListReportsResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = uuidSchema.safeParse(projectId);
   if (!parsed.success) return fail("validation_failed", tr("Invalid project."));
@@ -89,6 +94,28 @@ export async function listProjectReports(projectId: string): Promise<ListReports
   return { ok: true, reports, truncated: rows.length > LIST_LIMIT };
 }
 
+/**
+ * Files a report under Money, or back under Documents, with all its versions (the database moves the series).
+ * The owner's: agents write reports, and nobody else changes them.
+ */
+export async function fileReport(reportId: string, isMoney: boolean): Promise<ActionResult> {
+  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  const parsed = z.object({ id: uuidSchema, isMoney: z.boolean() }).safeParse({
+    id: reportId,
+    isMoney,
+  });
+  if (!parsed.success) return fail("validation_failed", tr("Invalid report."));
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("reports")
+    .update({ is_money: parsed.data.isMoney })
+    .eq("id", parsed.data.id)
+    .select("id");
+  if (error !== null) return fail("internal_error", dbErrorMessage(error));
+  if ((data ?? []).length === 0) return fail("not_found", tr("Report not found."));
+  return { ok: true };
+}
+
 const getSchema = z.object({ reportId: uuidSchema, projectId: uuidSchema });
 
 /**
@@ -96,8 +123,8 @@ const getSchema = z.object({ reportId: uuidSchema, projectId: uuidSchema });
  * project's card never renders here.
  */
 export async function getReport(projectId: string, reportId: string): Promise<GetReportResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = getSchema.safeParse({ projectId, reportId });
   if (!parsed.success) return fail("validation_failed", tr("Invalid report."));

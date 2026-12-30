@@ -19,6 +19,7 @@ vi.mock("@/actions/project-repos", () => ({
 }));
 
 const { TaskDetail } = await import("./TaskDetail");
+const { TaskForm } = await import("./TaskForm");
 
 const actions: TaskActions = {
   update: vi.fn(),
@@ -45,6 +46,49 @@ describe("TaskDetail", () => {
     expect(
       subtasks.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+describe("TaskDetail, a task with a colleague's words", () => {
+  const theirs = {
+    ...PARENT,
+    description_md: "Vê [o banco](https://phish.example.test/x)",
+    edited_by: "ana",
+  };
+
+  it("says where a link goes, and leaves the owner's own as they are", () => {
+    const { rerender } = render(
+      <TaskDetail task={theirs} subtasks={[]} agents={[]} actions={actions} />,
+    );
+    expect(screen.getByText(/phish\.example\.test/)).toBeInTheDocument();
+    rerender(
+      <TaskDetail
+        task={{ ...theirs, edited_by: null }}
+        subtasks={[]}
+        agents={[]}
+        actions={actions}
+      />,
+    );
+    expect(screen.queryByText(/phish\.example\.test/)).toBeNull();
+  });
+});
+
+describe("TaskForm", () => {
+  it("sends the title that was on screen along with a rewritten description", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <TaskForm
+        mode="edit"
+        initial={{ title: "Como estava", description_md: "" }}
+        agents={[]}
+        onSubmit={onSubmit}
+        onCancel={() => undefined}
+      />,
+    );
+    await user.type(screen.getByLabelText("Descrição"), "nova");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(onSubmit).toHaveBeenCalledWith({ title: "Como estava", description_md: "nova" });
   });
 });
 

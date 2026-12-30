@@ -221,3 +221,13 @@ describe("buildSeguimentos", () => {
     expect(out.quiet_clients_total).toBe(SEGUIMENTOS_QUIET_MAX + 3);
   });
 });
+
+it("says which next steps a colleague wrote", () => {
+  const rows = [
+    step("hers", "2026-12-09T10:00:00Z", { people: [TOMAS], created_by: "person:ana" }),
+    step("his", "2026-12-09T10:00:00Z", { people: [CLARA], created_by: "owner" }),
+    step("old", "2026-12-09T10:00:00Z", { project: P2 }),
+  ];
+  const marked = openSteps(rows, "2026-12-10").filter((open) => open.colleague_text);
+  expect(marked.map((open) => open.interaction_id)).toEqual(["hers"]);
+});

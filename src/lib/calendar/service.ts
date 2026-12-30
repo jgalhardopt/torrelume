@@ -226,7 +226,13 @@ async function sendAndRecord(
   }
   const patch: TablesUpdate<"calendar_events"> = invite.ok
     ? { invite_status: "sent", invite_error: null, invite_sent_at: deps.now().toISOString() }
-    : { invite_status: "failed", invite_error: invite.error.slice(0, INVITE_ERROR_MAX) };
+    : {
+        invite_status: "failed",
+        // Whoever has the project's Work reads this row, and a mail server likes to repeat the address.
+        invite_error: invite.error
+          .replace(/[^\s<>"'(),:;]+@[^\s<>"'(),:;]+/g, "…")
+          .slice(0, INVITE_ERROR_MAX),
+      };
   // Only the invite fields, and only if nobody bumped the sequence meanwhile (their send wins).
   const { data, error } = await deps.db
     .from("calendar_events")

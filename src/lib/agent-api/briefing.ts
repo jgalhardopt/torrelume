@@ -170,6 +170,8 @@ export function buildBriefing(input: BriefingInput): AgentBriefing {
     verdict: notification.verdict,
     summary: notification.summary,
     action: notification.action,
+    // A triage summary is made from the task's words, so they are a colleague's too.
+    colleague_text: (notification.task?.edited_by ?? null) !== null,
     created_at: notification.created_at,
   }));
 
@@ -251,7 +253,12 @@ export function buildTextPt(briefing: Omit<AgentBriefing, "text_pt">): string {
     const project = first.project
       ? tr(" in project {name}", { name: first.project.name })
       : tr(" in the inbox");
-    sentences.push(tr("First{project}: {title}.", { project, title: quote(first.title) }));
+    const title = quote(first.title);
+    sentences.push(
+      first.colleague_text
+        ? tr("First{project}, in a colleague's words: {title}.", { project, title })
+        : tr("First{project}: {title}.", { project, title }),
+    );
   }
 
   const top = briefing.projects

@@ -62,9 +62,21 @@ export type RouteUser = {
 
 export type RouteDecision =
   | { readonly kind: "allow" }
-  | { readonly kind: "redirect"; readonly to: "/login" | "/403" };
+  | { readonly kind: "redirect"; readonly to: "/login" | "/403" | "/" };
 
 const ALLOW: RouteDecision = { kind: "allow" };
+
+/**
+ * Pages for the people the owner let in (ADR-0032), by first path segment. Everything else is the
+ * owner's: a page is closed to them until it is listed here **and** asks `getPerson()` itself.
+ * The empty segment is `/`: the canvas, the list and the project panel.
+ */
+const MEMBER_PATHS: ReadonlySet<string> = new Set(["", "calendario", "contactos", "search"]);
+
+export const isMemberPath = (
+  pathname: string,
+  paths: ReadonlySet<string> = MEMBER_PATHS,
+): boolean => paths.has(pathname.split("/")[1] ?? "");
 
 /**
  * Paths that never require an admin session.
@@ -101,14 +113,22 @@ export const isPublicPath = (pathname: string): boolean => {
 /**
  * The whole routing decision of the proxy, as a pure function.
  *
- * Unauthenticated → `/login`. Authenticated but not the admin → `/403`.
+ * Unauthenticated → `/login`. Authenticated but not the admin → `/403`, except on the pages for other
+ * people, which check for themselves who asks (`getPerson()`), and on the start page, which sends them home.
  * The proxy only checks the email against `ADMIN_EMAIL`; the authoritative
  * check (email **and** `profiles.role = 'admin'`) lives in `getAdminUser()`.
  */
-export const decideRoute = (pathname: string, user: RouteUser): RouteDecision => {
+export const decideRoute = (
+  pathname: string,
+  user: RouteUser,
+  memberPaths?: ReadonlySet<string>,
+): RouteDecision => {
   if (isPublicPath(pathname)) return ALLOW;
   if (user === null) return { kind: "redirect", to: "/login" };
-  if (!user.isAdmin) return { kind: "redirect", to: "/403" };
+  if (!user.isAdmin && !isMemberPath(pathname, memberPaths)) {
+    // The start page is the owner's (mail, approvals, agents). Theirs is the home page.
+    return { kind: "redirect", to: pathname === START_PATH ? "/" : "/403" };
+  }
   return ALLOW;
 };
 

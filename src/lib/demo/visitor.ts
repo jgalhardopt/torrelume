@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { clientIp, ipBucket } from "../security/client-ip";
 import { addressWatch } from "./address-watch";
 import { VISITOR_COOKIE } from "./constants";
+import { isDemoPerson, SEE_AS_COOKIE, type DemoPersonKey } from "./see-as";
 
 /** Dates are anchored to this grid, so visitors who arrive together share one frozen baseline. */
 export const ANCHOR_STEP_MS = 15 * 60 * 1000;
@@ -27,6 +28,8 @@ export type VisitorContext = {
   readonly visitor: Visitor | null;
   /** The address the per-network limit counts, or null when it is this machine. */
   readonly ip: string | null;
+  /** The colleague whose view the visitor chose ("See as"); the owner's when there is none. */
+  readonly as?: DemoPersonKey | null;
 };
 
 const SHAPE = /^([0-9a-z]{1,8})\.([0-9a-f]{32})$/;
@@ -81,7 +84,8 @@ export async function requestContext(now: number = Date.now()): Promise<VisitorC
     const [jar, head] = await Promise.all([cookies(), headers()]);
     const visitor = parseVisitor(jar.get(VISITOR_COOKIE)?.value, now);
     addressWatch().see(clientIp(head), visitor?.id ?? null);
-    return { visitor, ip: networkOf(head) };
+    const as = jar.get(SEE_AS_COOKIE)?.value;
+    return { visitor, ip: networkOf(head), as: isDemoPerson(as) ? as : null };
   } catch {
     return { visitor: null, ip: null };
   }

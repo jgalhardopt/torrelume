@@ -12,6 +12,7 @@ the same user invalidates the first.
 | `smoke.spec.ts` (login page, anonymous redirect, `/api/health`) | nothing | always runs |
 | `smoke.spec.ts` (`/dev/components`), `shell`, `admin-flow`, `mobile`, `share` | a Supabase project: `E2E_ADMIN_EMAIL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL` | skipped by the `adminPage` fixture (`fixtures/auth.ts`) |
 | `realtime.spec.ts` | the above **and** `TORRELUME_INGEST_KEY` (below) | skipped with "requires TORRELUME_INGEST_KEY" |
+| `people.spec.ts` (two people signed in at once) | a Supabase project as above, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` **and** `E2E_MAIL_URL`: the address of the Mailpit that catches the stack's mail | skipped with "requires E2E_MAIL_URL" |
 
 Two specs have a config of their own, so `npm run test:e2e` leaves them out:
 
@@ -57,7 +58,11 @@ export E2E_ADMIN_EMAIL=…             # that stack's admin user
 npx playwright test
 ```
 
-A gateway with a private certificate authority also needs `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
+A gateway with a private certificate authority also needs `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`; the
+browser of the specs then accepts that gateway's certificate without checking it.
+
+`people.spec.ts` lets a new person in at every run and removes them again. The app mails other people at
+most 18 codes an hour, so it runs about that often on one app; a restart of the app starts the count again.
 
 ### `TORRELUME_INGEST_KEY` (realtime.spec.ts)
 

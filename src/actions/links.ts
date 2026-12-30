@@ -31,7 +31,7 @@ import {
 import { uuidSchema } from "@/lib/contracts/common";
 import type { Json, Tables } from "@/lib/db/types";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
 import { dbErrorMessage } from "@/lib/db/error-message";
 
@@ -105,8 +105,8 @@ const refuse = (code: ActionErrorCode, message: string, details?: unknown) =>
 
 /** Ordered by `sort_order`, which is what the up/down buttons rewrite. */
 export async function listProjectLinks(projectId: string): Promise<ListProjectLinksResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return refuse("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return refuse("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(projectId);
   if (!parsedId.success) return refuse("validation_failed", tr("Invalid project."));
@@ -131,8 +131,8 @@ export async function addProjectLink(
   projectId: string,
   input: AddProjectLinkInput,
 ): Promise<LinkMutationResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return refuse("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return refuse("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(projectId);
   if (!parsedId.success) return refuse("validation_failed", tr("Invalid project."));
@@ -193,8 +193,8 @@ export async function updateProjectLink(
   linkId: string,
   input: UpdateProjectLinkInput,
 ): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(linkId);
   if (!parsedId.success) return fail("validation_failed", tr("Invalid link."));
@@ -215,7 +215,8 @@ export async function updateProjectLink(
     if (!isHttpsUrl(parsed.data.url)) return fail("validation_failed", tr("Only https:// links."));
     patch.url = parsed.data.url;
     patch.kind = parsed.data.kind ?? detectLinkKind(parsed.data.url);
-    patch.meta = {};
+    // The database empties it for other people, who may not write it.
+    if (person.role !== "member") patch.meta = {};
   } else if (parsed.data.kind !== undefined) {
     patch.kind = parsed.data.kind;
   }
@@ -237,8 +238,8 @@ export async function updateProjectLink(
 }
 
 export async function deleteProjectLink(linkId: string): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(linkId);
   if (!parsedId.success) return fail("validation_failed", tr("Invalid link."));
@@ -267,8 +268,8 @@ export async function reorderProjectLinks(
   projectId: string,
   ids: readonly string[],
 ): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(projectId);
   if (!parsedId.success) return fail("validation_failed", tr("Invalid project."));
@@ -282,16 +283,20 @@ export async function reorderProjectLinks(
   }
 
   const supabase = await createClient();
+  let moved = 0;
 
   for (const [index, id] of parsed.data.entries()) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("project_links")
       .update({ sort_order: index })
       .eq("id", id)
-      .eq("project_id", parsedId.data);
+      .eq("project_id", parsedId.data)
+      .select("id");
 
     if (error !== null) return fail("internal_error", dbErrorMessage(error));
+    moved += (data ?? []).length;
   }
+  if (person.role === "member" && moved === 0) return fail("not_found", tr("Link not found."));
 
   revalidatePath(CANVAS_PATH);
   return { ok: true };

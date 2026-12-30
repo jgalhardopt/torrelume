@@ -17,11 +17,13 @@ import type { CalendarDeps } from "@/lib/calendar/service";
 import type { DelegateInput, DelegateOutcome } from "@/lib/hermes/delegate-core";
 import type { ResumeInput } from "@/lib/hermes/resume";
 import type { MailDigestSection } from "@/lib/mail/digest-briefing";
+import { mayKnowAmounts, refuseShownAmounts } from "@/lib/money/guard";
 import { readCappedBody } from "@/lib/security/read-body";
 import type { SentinelaSection } from "@/lib/sentinel/briefing";
 
 import type { AgentCrmStore } from "./crm-store";
 import type { AgentMailDeps } from "./mail";
+import type { AgentMoneyStore } from "./money";
 import type { AgentRepository } from "./repository";
 
 /**
@@ -61,6 +63,8 @@ export interface AgentDeps {
    * own defaults.
    */
   calendar?: Partial<CalendarDeps>;
+  /** Money for the person Atlas is answering, and the check on what it then writes. */
+  money?: AgentMoneyStore;
   /**
    * The mail routes' gate (the mail-grant functions), Vault credentials and read-only IMAP.
    * Absent = those routes answer 501.
@@ -111,6 +115,11 @@ export interface RouteOptions {
    * database functions decide who may call, so a refused key still leaves its audit row.
    */
   scope: AgentScope | null;
+  /**
+   * Where an amount from Money may be written after all: under Money itself, and in a reply draft
+   * that only the owner sees. Everywhere else it is refused (`refuseShownAmounts`).
+   */
+  amountsAllowed?: (body: unknown) => boolean;
 }
 
 export async function runAgentRoute<T>(
@@ -133,6 +142,7 @@ export async function runAgentRoute<T>(
       /* last_used_at is telemetry, not a gate. */
     }
 
+    await checkAmounts(deps, request, key, options);
     const result = await handler(key);
     return {
       status: result.status,
@@ -160,6 +170,26 @@ export async function runAgentRoute<T>(
       },
     };
   }
+}
+
+/** Reads a copy: the handler still gets the whole body, and answers for one that is too large. */
+async function checkAmounts(
+  deps: AgentDeps,
+  request: Request,
+  key: VerifiedApiKey,
+  options: RouteOptions,
+): Promise<void> {
+  if (request.method === "GET" || deps.money === undefined || !mayKnowAmounts(key)) return;
+  const raw = await readCappedBody(request.clone(), MAX_BODY_BYTES);
+  if (raw === "too_large" || raw === "unreadable" || raw === "") return;
+  if (options.amountsAllowed !== undefined) {
+    try {
+      if (options.amountsAllowed(JSON.parse(raw))) return;
+    } catch {
+      return; // not JSON: the handler answers 400
+    }
+  }
+  await refuseShownAmounts(deps.money, key, raw);
 }
 
 /** 64 KB cap (docs/02 header), enforced while the body streams in. */

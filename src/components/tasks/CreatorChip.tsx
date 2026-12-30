@@ -1,7 +1,12 @@
 import { tr } from "@/i18n/work";
 import { cx } from "@/components/ui";
-import { CREATOR_KIND_LABEL, taskCreator, type TaskCreatorKind } from "@/lib/tasks/creator";
-import type { TaskRow } from "@/lib/tasks/sort";
+import { useViewer } from "@/components/people/viewer-context";
+import {
+  CREATOR_KIND_LABEL,
+  taskCreator,
+  type CreatorFacts,
+  type TaskCreatorKind,
+} from "@/lib/tasks/creator";
 
 /**
  * "from the owner" / "from builder-1" / "from Atlas": who created the task (`origin` + `source`,
@@ -17,6 +22,7 @@ import type { TaskRow } from "@/lib/tasks/sort";
  */
 const TONE: Record<TaskCreatorKind, string> = {
   owner: "text-text-muted",
+  person: "text-text-muted",
   agent: "text-text-muted",
   atlas: "text-text-muted",
   guest: "text-text-muted",
@@ -25,14 +31,14 @@ const TONE: Record<TaskCreatorKind, string> = {
 };
 
 export interface CreatorChipProps {
-  task: Pick<TaskRow, "origin" | "source">;
+  task: CreatorFacts;
   /** `xs` (12 px) in a dense row; the 13 px data size otherwise. */
   size?: "data" | "xs";
   className?: string;
 }
 
 export function CreatorChip({ task, size = "data", className }: CreatorChipProps) {
-  const creator = taskCreator(task);
+  const creator = taskCreator(task, useViewer().names);
   const sentence =
     creator.kind === "agent"
       ? tr("Created by agent {label}", { label: creator.label })
@@ -40,7 +46,7 @@ export function CreatorChip({ task, size = "data", className }: CreatorChipProps
         ? tr("Created by integration {label}", { label: creator.label })
         : tr("Created by {value}", {
             value:
-              creator.kind === "owner" || creator.kind === "atlas"
+              creator.kind === "owner" || creator.kind === "person" || creator.kind === "atlas"
                 ? creator.label
                 : CREATOR_KIND_LABEL[creator.kind],
           });

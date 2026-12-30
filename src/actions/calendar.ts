@@ -5,7 +5,8 @@
  * (`@/lib/calendar/service`) is the one writer of `calendar_events` and the one sender of the
  * invitations; these actions only gate and translate:
  *
- *   1. `getAdminUser()` — the authoritative gate, server-side (ADR-0023 D7: the UI is the owner's);
+ *   1. `getAdminUser()` — the authoritative gate, server-side (ADR-0023 D7: the writes are the owner's);
+ *      reading is open to other people, in their own session, so the row rules choose (ADR-0032);
  *   2. Zod on the client input (the service's own schemas, so the two never disagree);
  *   3. the service call, always as `owner` (a client cannot name another author);
  *   4. `revalidatePath('/calendario')`, then the house envelope with a message in the instance's language.
@@ -36,7 +37,8 @@ import {
 } from "@/lib/calendar/service";
 import { uuidSchema } from "@/lib/contracts/common";
 import { log } from "@/lib/log";
-import { getAdminUser } from "@/lib/supabase/session";
+import { createClient } from "@/lib/supabase/server";
+import { getAdminUser, getPerson } from "@/lib/supabase/session";
 
 import type { ActionError, ActionErrorCode } from "./projects";
 
@@ -166,11 +168,11 @@ export async function resendCalendarInvite(eventId: string): Promise<CalendarAct
 export async function listCalendarEvents(
   query: ListEventsQuery = {},
 ): Promise<CalendarListActionResult> {
-  if ((await getAdminUser()) === null) return fail("unauthorized", UNAUTHORIZED);
+  if ((await getPerson()) === null) return fail("unauthorized", UNAUTHORIZED);
   const parsed = listEventsQuerySchema.safeParse(query);
   if (!parsed.success) return invalidInput(parsed.error);
 
-  const result = await listEvents(parsed.data);
+  const result = await listEvents(parsed.data, { db: await createClient() });
   if (!result.ok) {
     if (result.error.code === "db_error") {
       log("error", "calendar.action_failed", { op: "list", error: result.error.message });

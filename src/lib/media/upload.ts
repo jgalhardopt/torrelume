@@ -19,7 +19,7 @@ export type SignedUploadTarget = {
 };
 
 export type UploadOptions = {
-  /** Defaults to `blob.type`. */
+  /** Defaults to `blob.type`. The store refuses a type that is not on the bucket's list. */
   readonly contentType?: string;
   /** Seconds; Supabase's own default is 3600. */
   readonly cacheControl?: string;
@@ -38,10 +38,13 @@ export async function uploadWithSignedUrl(
   options: UploadOptions = {},
 ): Promise<string> {
   const supabase = createClient();
+  const contentType = options.contentType ?? blob.type;
+  // The bytes travel as a form, and there the store reads the blob's own type, not the option.
+  const typed = blob.type === contentType ? blob : new Blob([blob], { type: contentType });
   const { data, error } = await supabase.storage
     .from(target.bucket)
-    .uploadToSignedUrl(target.path, target.token, blob, {
-      contentType: options.contentType ?? blob.type,
+    .uploadToSignedUrl(target.path, target.token, typed, {
+      contentType,
       cacheControl: options.cacheControl ?? "3600",
     });
 

@@ -10,6 +10,7 @@
  * only; the person and their conversations stay (D6). Deleting a person is `/contactos`.
  */
 import { tr } from "@/i18n/crm";
+import { useAccess } from "@/components/people/viewer-context";
 import { useEffect, useId, useState } from "react";
 
 import {
@@ -87,6 +88,7 @@ export function ProjectPeople({
   onReload,
 }: ProjectPeopleProps) {
   const id = useId();
+  const mayWrite = useAccess(projectId).clients === "write";
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -119,15 +121,17 @@ export function ProjectPeople({
         <SectionLabel as="h3" id={`${id}-title`}>
           {tr("People ({count})", { count: people.length })}
         </SectionLabel>
-        <button
-          type="button"
-          className={BUTTON_QUIET}
-          aria-expanded={adding}
-          disabled={busy}
-          onClick={() => setAdding((open) => !open)}
-        >
-          {adding ? tr("Cancel") : tr("Add")}
-        </button>
+        {mayWrite ? (
+          <button
+            type="button"
+            className={BUTTON_QUIET}
+            aria-expanded={adding}
+            disabled={busy}
+            onClick={() => setAdding((open) => !open)}
+          >
+            {adding ? tr("Cancel") : tr("Add")}
+          </button>
+        ) : null}
       </div>
 
       {adding ? (
@@ -161,7 +165,7 @@ export function ProjectPeople({
       {load === "ready" && people.length === 0 && !adding ? (
         <EmptyState
           title={tr("No one linked to this project.")}
-          description={tr("Add the client and whoever decides.")}
+          description={mayWrite ? tr("Add the client and whoever decides.") : undefined}
         />
       ) : null}
 
@@ -207,49 +211,51 @@ export function ProjectPeople({
                   </a>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  className={ROW_ACTION}
-                  disabled={busy}
-                  onClick={() => setEditing(person.contact_id)}
-                >
-                  {tr("Edit")}
-                </button>
-                {person.is_primary ? null : (
+              {mayWrite ? (
+                <div className="flex flex-wrap gap-1">
                   <button
                     type="button"
                     className={ROW_ACTION}
                     disabled={busy}
-                    onClick={() =>
-                      void run(() =>
-                        updateProjectContact(projectId, person.contact_id, { is_primary: true }),
-                      )
-                    }
+                    onClick={() => setEditing(person.contact_id)}
                   >
-                    {tr("Make primary")}
+                    {tr("Edit")}
                   </button>
-                )}
-                <button
-                  type="button"
-                  className={ROW_ACTION}
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        tr(
-                          "Remove {name} from this project? The person and the conversations stay.",
-                          { name: person.name },
-                        ),
-                      )
-                    ) {
-                      void run(() => unlinkContact(projectId, person.contact_id));
-                    }
-                  }}
-                >
-                  {tr("Remove from project")}
-                </button>
-              </div>
+                  {person.is_primary ? null : (
+                    <button
+                      type="button"
+                      className={ROW_ACTION}
+                      disabled={busy}
+                      onClick={() =>
+                        void run(() =>
+                          updateProjectContact(projectId, person.contact_id, { is_primary: true }),
+                        )
+                      }
+                    >
+                      {tr("Make primary")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={ROW_ACTION}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          tr(
+                            "Remove {name} from this project? The person and the conversations stay.",
+                            { name: person.name },
+                          ),
+                        )
+                      ) {
+                        void run(() => unlinkContact(projectId, person.contact_id));
+                      }
+                    }}
+                  >
+                    {tr("Remove from project")}
+                  </button>
+                </div>
+              ) : null}
             </li>
           ),
         )}

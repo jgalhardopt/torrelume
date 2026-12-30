@@ -32,12 +32,15 @@ import {
   isAllowedAttachmentMime,
   isHttpsUrl,
   hostnameOf,
+  STORED_MIMES,
 } from "@/lib/attachments";
 import { uuidSchema } from "@/lib/contracts/common";
 import type { Json, Tables } from "@/lib/db/types";
 import { TASK_MEDIA_BUCKET, attachmentPaths } from "@/lib/media/paths";
 import { createServiceClient } from "@/lib/supabase/service";
-import { getAdminUser } from "@/lib/supabase/session";
+import { actorOf } from "@/lib/people/actor";
+import { mayUseTask } from "@/lib/people/task-gate";
+import { getPerson, type Person } from "@/lib/supabase/session";
 import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
 import { dbErrorMessage, storageErrorMessage } from "@/lib/db/error-message";
 
@@ -48,7 +51,6 @@ export type AttachmentRow = Tables<"task_attachments">;
 const CANVAS_PATH = "/";
 
 /** docs/01 §3 — `task_events.actor` / `task_attachments.created_by` for anything done here. */
-const ADMIN_ACTOR = "admin";
 
 const UNAUTHORIZED = tr("Admin session required.");
 
@@ -78,6 +80,7 @@ const flatten = (error: z.ZodError): { fieldErrors: Record<string, string[]> } =
  */
 async function recordEvent(
   supabase: ServiceClient,
+  person: Person,
   taskId: string,
   message: string,
   payload: Record<string, unknown>,
@@ -85,7 +88,7 @@ async function recordEvent(
   const { error } = await supabase.from("task_events").insert({
     task_id: taskId,
     type: "comment",
-    actor: ADMIN_ACTOR,
+    actor: actorOf(person),
     payload: { via: "ui", message, ...payload } as Json,
   });
 
@@ -109,12 +112,15 @@ const refuseList = (code: ActionErrorCode, message: string): ListAttachmentsResu
 
 /** Newest first, matching `task_attachments_task_idx` (docs/01 §9.3). */
 export async function listTaskAttachments(taskId: string): Promise<ListAttachmentsResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return refuseList("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return refuseList("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(taskId);
   if (!parsedId.success) return refuseList("validation_failed", tr("Invalid task."));
 
+  if (!(await mayUseTask(person, { task: parsedId.data }, "read"))) {
+    return refuseList("not_found", tr("Task not found."));
+  }
   const supabase = createServiceClient();
   const { data, error } = await supabase
     .from("task_attachments")
@@ -175,8 +181,8 @@ export async function createAttachmentUploadUrl(
   taskId: string,
   input: CreateAttachmentUploadInput,
 ): Promise<CreateAttachmentUploadResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return refuseUpload("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return refuseUpload("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(taskId);
   if (!parsedId.success) return refuseUpload("validation_failed", tr("Invalid task."));
@@ -195,6 +201,9 @@ export async function createAttachmentUploadUrl(
     return refuseUpload("validation_failed", tr("The file is larger than 10 MB."));
   }
 
+  if (!(await mayUseTask(person, { task: parsedId.data }, "write"))) {
+    return refuseUpload("not_found", tr("Task not found."));
+  }
   const supabase = createServiceClient();
 
   // The service role bypasses RLS, so an unknown task id would happily mint a token and leave
@@ -225,9 +234,11 @@ export async function createAttachmentUploadUrl(
       storage_path: paths.path,
       thumb_path: withThumb ? paths.thumbPath : null,
       mime,
-      size_bytes: size,
+      // Another person's is 0 until `commitAttachment` has seen the bytes, and is not signed before: the
+      // upload link outlives this request, and their access.
+      size_bytes: person.role === "member" ? 0 : size,
       label: label ?? null,
-      created_by: ADMIN_ACTOR,
+      created_by: actorOf(person),
     })
     .select("id")
     .maybeSingle();
@@ -236,7 +247,10 @@ export async function createAttachmentUploadUrl(
   if (row === null) return refuseUpload("internal_error", tr("Could not create the attachment."));
 
   const storage = supabase.storage.from(TASK_MEDIA_BUCKET);
-  const full = await storage.createSignedUploadUrl(paths.path, { upsert: true });
+  // The link outlives this request. Another person's must not replace a file that is already there: they
+  // could swap it after it was accepted, or after their access ended. A retry gets a new attachment.
+  const upsert = person.role !== "member";
+  const full = await storage.createSignedUploadUrl(paths.path, { upsert });
   if (full.error !== null) return refuseUpload("internal_error", storageErrorMessage(full.error));
 
   if (!withThumb) {
@@ -249,7 +263,7 @@ export async function createAttachmentUploadUrl(
     };
   }
 
-  const thumb = await storage.createSignedUploadUrl(paths.thumbPath, { upsert: true });
+  const thumb = await storage.createSignedUploadUrl(paths.thumbPath, { upsert });
   if (thumb.error !== null) return refuseUpload("internal_error", storageErrorMessage(thumb.error));
 
   return {
@@ -287,8 +301,8 @@ export async function commitAttachment(
   attachmentId: string,
   input: CommitAttachmentInput,
 ): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(attachmentId);
   if (!parsedId.success) return fail("validation_failed", tr("Invalid attachment."));
@@ -297,6 +311,9 @@ export async function commitAttachment(
   if (!parsed.success)
     return fail("validation_failed", tr("Invalid attachment."), flatten(parsed.error));
 
+  if (!(await mayUseTask(person, { attachment: parsedId.data }, "write"))) {
+    return fail("not_found", tr("Attachment not found."));
+  }
   const supabase = createServiceClient();
 
   const { data: row, error: lookupError } = await supabase
@@ -335,7 +352,9 @@ export async function commitAttachment(
 
   if (error !== null) return fail("internal_error", dbErrorMessage(error));
 
-  await recordEvent(supabase, row.task_id, tr("attachment added"), { attachment_id: row.id });
+  await recordEvent(supabase, person, row.task_id, tr("attachment added"), {
+    attachment_id: row.id,
+  });
   revalidatePath(CANVAS_PATH);
   return { ok: true };
 }
@@ -362,8 +381,8 @@ export async function addUrlAttachment(
   taskId: string,
   input: AddUrlAttachmentInput,
 ): Promise<AttachmentMutationResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: { code: "unauthorized", message: UNAUTHORIZED } };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: { code: "unauthorized", message: UNAUTHORIZED } };
 
   const parsedId = uuidSchema.safeParse(taskId);
   if (!parsedId.success) {
@@ -386,6 +405,9 @@ export async function addUrlAttachment(
     return { ok: false, error: { code: "validation_failed", message: tr("Only https:// links.") } };
   }
 
+  if (!(await mayUseTask(person, { task: parsedId.data }, "write"))) {
+    return { ok: false, error: { code: "not_found", message: tr("Task not found.") } };
+  }
   const supabase = createServiceClient();
   const host = hostnameOf(parsed.data.url);
 
@@ -397,7 +419,7 @@ export async function addUrlAttachment(
       url: parsed.data.url,
       // The hostname is the useful default: "github.com" reads better than the raw URL.
       label: parsed.data.label ?? (host.length > 0 ? host : null),
-      created_by: ADMIN_ACTOR,
+      created_by: actorOf(person),
     })
     .select("id")
     .maybeSingle();
@@ -408,7 +430,9 @@ export async function addUrlAttachment(
     return { ok: false, error: { code: "internal_error", message: tr("Could not save.") } };
   }
 
-  await recordEvent(supabase, parsedId.data, tr("attachment added"), { attachment_id: data.id });
+  await recordEvent(supabase, person, parsedId.data, tr("attachment added"), {
+    attachment_id: data.id,
+  });
   revalidatePath(CANVAS_PATH);
   return { ok: true, id: data.id };
 }
@@ -423,12 +447,15 @@ export async function addUrlAttachment(
  * the reverse order would leave bytes nobody points at.
  */
 export async function deleteAttachment(attachmentId: string): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsedId = uuidSchema.safeParse(attachmentId);
   if (!parsedId.success) return fail("validation_failed", tr("Invalid attachment."));
 
+  if (!(await mayUseTask(person, { attachment: parsedId.data }, "write"))) {
+    return fail("not_found", tr("Attachment not found."));
+  }
   const supabase = createServiceClient();
 
   const { data: row, error: lookupError } = await supabase
@@ -452,7 +479,9 @@ export async function deleteAttachment(attachmentId: string): Promise<ActionResu
   const { error } = await supabase.from("task_attachments").delete().eq("id", row.id);
   if (error !== null) return fail("internal_error", dbErrorMessage(error));
 
-  await recordEvent(supabase, row.task_id, tr("attachment removed"), { attachment_id: row.id });
+  await recordEvent(supabase, person, row.task_id, tr("attachment removed"), {
+    attachment_id: row.id,
+  });
   revalidatePath(CANVAS_PATH);
   return { ok: true };
 }
@@ -474,25 +503,30 @@ export type SignedAttachmentUrlResult =
  *
  * `task-media` stayed private when `project-covers` went public (`20260916000018`): a cover is
  * a project's face, an attachment can be a client's contract. Every read is signed, server-side,
- * with the service role, and the URL expires. An HTML or SVG file is signed as a download, so a
- * hostile one never opens as a page (`forcedDownloadName`).
+ * with the service role, and the URL expires. Only a picture or a PDF is signed to open; the rest is
+ * signed as a download (`forcedDownloadName`). What a file is, the store says: the type on the row is what
+ * the uploader announced. "Download" is a part of the link that its reader can cut off, so what keeps a
+ * hostile page from opening is the bucket, which takes none (`storedMime`).
  */
 export async function signedAttachmentUrl(
   attachmentId: string,
 ): Promise<SignedAttachmentUrlResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return { ok: false, error: { code: "unauthorized", message: UNAUTHORIZED } };
+  const person = await getPerson();
+  if (person === null) return { ok: false, error: { code: "unauthorized", message: UNAUTHORIZED } };
 
   const parsedId = uuidSchema.safeParse(attachmentId);
   if (!parsedId.success) {
     return { ok: false, error: { code: "validation_failed", message: tr("Invalid attachment.") } };
   }
 
+  if (!(await mayUseTask(person, { attachment: parsedId.data }, "read"))) {
+    return { ok: false, error: { code: "not_found", message: tr("Attachment not found.") } };
+  }
   const supabase = createServiceClient();
 
   const { data: row, error: lookupError } = await supabase
     .from("task_attachments")
-    .select("id, label, mime, storage_path, thumb_path")
+    .select("id, label, storage_path, thumb_path, size_bytes, created_by")
     .eq("id", parsedId.data)
     .maybeSingle();
 
@@ -503,10 +537,25 @@ export async function signedAttachmentUrl(
     return { ok: false, error: { code: "not_found", message: tr("Attachment not found.") } };
   }
 
-  const storage = supabase.storage.from(TASK_MEDIA_BUCKET);
+  // Another person's file: only once it was committed, and only as a type that the bucket takes.
+  const theirs = row.created_by?.startsWith("person:") === true;
+  if (theirs && !row.size_bytes) return { ok: true, url: null, thumbUrl: null };
 
-  const sign = async (path: string | null, download: string | null): Promise<string | null> => {
+  const storage = supabase.storage.from(TASK_MEDIA_BUCKET);
+  const types = new Map<string, string>();
+  if (row.storage_path !== null) {
+    const dir = row.storage_path.slice(0, row.storage_path.lastIndexOf("/"));
+    const { data: objects } = await storage.list(dir, { limit: 100, search: row.id });
+    for (const { name, metadata } of objects ?? []) {
+      const type: unknown = metadata?.mimetype;
+      if (typeof type === "string") types.set(`${dir}/${name}`, type);
+    }
+  }
+
+  const sign = async (path: string | null): Promise<string | null> => {
     if (path === null || path.length === 0) return null;
+    if (theirs && !STORED_MIMES.has(types.get(path) ?? "")) return null;
+    const download = forcedDownloadName(types.get(path) ?? null, row.label, path);
     const { data, error } = await storage.createSignedUrl(
       path,
       SIGNED_URL_TTL_SECONDS,
@@ -516,9 +565,6 @@ export async function signedAttachmentUrl(
     return data?.signedUrl ?? null;
   };
 
-  const [url, thumbUrl] = await Promise.all([
-    sign(row.storage_path, forcedDownloadName(row.mime, row.label, row.storage_path ?? "")),
-    sign(row.thumb_path, null),
-  ]);
+  const [url, thumbUrl] = await Promise.all([sign(row.storage_path), sign(row.thumb_path)]);
   return { ok: true, url, thumbUrl };
 }

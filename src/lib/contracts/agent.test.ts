@@ -28,6 +28,7 @@ const summary: TaskSummary = {
   assignee: "dev",
   project: { id: PROJECT_ID, slug: "torrelume", name: "torrelume.example" },
   external_ref: "kanban-42",
+  colleague_text: false,
   updated_at: "2026-09-16T12:00:00Z",
 };
 

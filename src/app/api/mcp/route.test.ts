@@ -54,6 +54,7 @@ function rpc(): McpRpc {
         : { ok: false, reason: "unknown_key" },
     call: async () => ({ ok: true, tasks: [], count: 0, total: 0 }),
     audit: async () => undefined,
+    shownAmounts: async () => [],
   };
 }
 

@@ -14,7 +14,8 @@ Only the latest release gets fixes. Before 1.0 there are no older branches.
 
 | Who | Can do | Because |
 | --- | --- | --- |
-| A stranger | See the sign-in page | Only one address can sign in, with a code by e-mail. Attempts are limited. The database gives the anonymous role nothing |
+| A stranger | See the sign-in page | Only the owner and the people the owner let in can sign in, each with a code by e-mail. The page answers the same for every address. Attempts are limited. The database gives the anonymous role nothing |
+| A person you let in | Read or change the parts of the projects you gave them: work, documents, clients, money, each one closed, read or write | The database decides every row for whoever is signed in, and lists the columns they may set. They see nothing until you give access, and nothing from the moment you end it. Mail, the assistant, agents, keys and settings are not theirs. With Work on a project they can read what an agent asked about one of its tasks and what was answered; only the owner answers |
 | A guest with a link | See one project's open tasks or a list, and what the link allows | An unguessable token, stored as a hash, with an end date. No database session |
 | An agent with a mandate key | Use the tools of its mandate, in its projects | Checked inside the database on every call, and written to an append-only log. It can ask for approval, never give it |
 | A script with a global key | What its scopes say, **in every project** | Keys are stored as hashes. Deciding approvals is a separate scope, and never works on a request the same key made |
@@ -38,6 +39,20 @@ These are known and accepted for now. Decide whether they fit you.
 - **Limits live in memory.** They start again when the app restarts, and they need a proxy in front that sets `X-Forwarded-For` correctly.
 - **Deleted is not erased.** Deleted tasks and the audit log stay in the database.
 
+## With other people in the app
+
+New in this release. Two people signed in at once were tested in a browser on the Docker stack, and four reviewers who had not built it looked for ways round, one of them with a colleague's own token. That is not an independent audit.
+
+- **The owner reads everything**, and so does whoever runs the server or holds the service-role key.
+- **Money protects what is filed under Money.** An amount that somebody types into a task, a note or a conversation is read by everybody who reads that text.
+- **A colleague can mislead your agents.** A task whose words a colleague wrote is marked for the agent, and is not handed to a worker until you accept the text. A project's context and goals, which a project lead may edit, carry no such mark.
+- **A colleague can copy what they may see**, and a link to a file works for up to an hour after their access ended.
+- **Their mailbox is their key.** There is no second factor.
+- **A stranger who knows their addresses** can ask for codes in their names until the hour's share for people other than the owner is used up. They then wait for a code; nobody gets in, and the owner's codes are not affected.
+- **Small things they can learn.** That an organization's name or a contact's address is already taken, also for one they cannot see. Ids of rows that were deleted in projects they cannot open, and nothing else about them. Two columns that no screen shows: a task's `metadata`, and the hash of the link a guest's note came through.
+- **On a project at supabase.com**, where the app has no gateway of its own: roughly how many rows a table has; in an install from before this release, also what Postgres remembered about some thirty columns (ids, dates, states and a project's phase note; no names, titles, notes or amounts); and a person can give their own account a password or another address. The Docker stack refuses all three. This combination, and letting an address in again as another person there, have not been tried.
+- **An address that comes back.** The app asks whether it is the same person. If not, the earlier account keeps its name on what it wrote and can never be opened again.
+
 ## Before you put it on the internet
 
 1. Use HTTPS, and never publish the app's own port. Set `TRUSTED_PROXY_HOPS` to the number of proxies in front.
@@ -46,6 +61,7 @@ These are known and accepted for now. Decide whether they fit you.
 4. Use long random values for every secret, and back up the database.
 5. Set a spending limit at every model provider. The app's own limits are the second fence, not the first.
 6. If only you use it, a private network such as a VPN is safer than any of the above.
+7. Before you let anybody else in: sign-in codes need 8 digits (the Docker stack has them; the People page says so when they are shorter), and a gateway that is not the stack's own has to close what `docker/Caddyfile` closes.
 
 ## The supply chain
 

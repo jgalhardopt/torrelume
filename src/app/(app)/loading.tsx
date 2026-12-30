@@ -2,7 +2,7 @@ import { tr } from "@/i18n/common";
 import { PageContainer, Skeleton } from "@/components/ui";
 
 /**
- * Loading state for the `(admin)` group, rendered inside its layout's `<main>`.
+ * Loading state for every page but the home page, rendered inside the shared layout's `<main>`.
  * The shape of a page (a title, then rows), not a spinner.
  */
 export default function AdminLoading() {

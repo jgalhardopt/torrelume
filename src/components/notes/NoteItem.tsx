@@ -41,6 +41,9 @@ export interface NoteItemProps {
     patch: { body_md?: string; category?: NoteCategory; tags?: string[] },
   ) => void;
   readonly onDelete: (id: string) => void;
+  readonly readOnly?: boolean;
+  /** Moves the note under Money, or back under Documents. */
+  readonly onFile?: (() => void) | undefined;
   /** Clicking a tag filters the list by it. */
   readonly onSelectTag?: (tag: string) => void;
 }
@@ -49,6 +52,8 @@ export function NoteItem({
   note,
   now,
   pending = false,
+  readOnly = false,
+  onFile,
   onEdit,
   onDelete,
   onSelectTag,
@@ -97,7 +102,7 @@ export function NoteItem({
           {note.source === "voice" ? <span>{tr("dictated")}</span> : null}
           {edited ? <span>{tr("edited")}</span> : null}
         </MetaGroup>
-        {editing ? null : (
+        {editing || readOnly ? null : (
           <div className="-mr-2 flex shrink-0 items-center gap-1">
             <button
               type="button"
@@ -108,6 +113,21 @@ export function NoteItem({
             >
               {tr("Edit")}
             </button>
+            {onFile === undefined ? null : (
+              <button
+                type="button"
+                className={cx(BUTTON_QUIET, "control-sm")}
+                disabled={pending}
+                title={
+                  note.is_money
+                    ? tr("Everybody with Documents will read it")
+                    : tr("Only people with Money will read it")
+                }
+                onClick={onFile}
+              >
+                {note.is_money ? tr("Move to Documents") : tr("File under Money")}
+              </button>
+            )}
             {confirming ? (
               <button
                 type="button"
@@ -195,7 +215,12 @@ export function NoteItem({
           </div>
         </div>
       ) : (
-        <Markdown source={note.body_md} className="text-text text-sm" />
+        <Markdown
+          source={note.body_md}
+          className="text-text text-sm"
+          // A colleague chooses a link's words: say where it goes.
+          linkHosts={note.author_kind === "person"}
+        />
       )}
     </li>
   );

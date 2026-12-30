@@ -14,6 +14,7 @@ import {
   MORE_ITEMS,
   SALA,
   TRIAGEM_LABEL,
+  moreItems,
   type NavLinkItem,
 } from "@/components/shell/nav-items";
 import type { GraphSnapshot } from "@/lib/data/types";
@@ -72,6 +73,12 @@ const VERBS: readonly PaletteItem[] = [
   ),
 ];
 
+const MEMBER_VERBS: readonly PaletteItem[] = [
+  goTo(LISTA),
+  goTo(CANVAS),
+  ...moreItems(false).map((item) => goTo(item)),
+];
+
 /** The id of the row that hands the query to the full search page. */
 export const SEARCH_ALL_ID = "search:all";
 
@@ -123,14 +130,18 @@ export function buildPaletteItems(
   {
     calls = true,
     projects: listed = [],
+    owner = true,
   }: {
     readonly calls?: boolean;
+    /** Another person gets their own destinations only (ADR-0032). */
+    readonly owner?: boolean;
     /** The projects a page without the graph asked for; the snapshot's own win. */
     readonly projects?: readonly PaletteProject[];
   } = {},
 ): PaletteItem[] {
   // Without a voice key a call could only fail, so it is not offered.
-  const verbs = calls ? VERBS : VERBS.filter((item) => item !== CALL_ATLAS_ITEM);
+  const all = owner ? VERBS : MEMBER_VERBS;
+  const verbs = calls ? all : all.filter((item) => item !== CALL_ATLAS_ITEM);
   if (snapshot === null) return [...verbs, ...projectItems(listed)];
 
   const projectName = new Map(snapshot.projects.map((project) => [project.id, project.name]));

@@ -24,6 +24,8 @@ function task(overrides: Partial<TaskRow> = {}): TaskRow {
     assignee_type: "human",
     assignee_id: null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     origin: "ui",
     source: null,
     external_ref: null,

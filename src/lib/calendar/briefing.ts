@@ -50,6 +50,8 @@ export const agendaTodayEventSchema = z.object({
   task_id: z.string().nullable(),
   /** The linked task's title; null when there is no link or the task is gone. */
   task_title: z.string().nullable(),
+  /** The linked task carries a colleague's words, this title among them (ADR-0032 D7). */
+  task_colleague_text: z.boolean(),
 });
 export type AgendaTodayEvent = z.infer<typeof agendaTodayEventSchema>;
 
@@ -91,20 +93,27 @@ export function buildAgendaToday(
       time_pt: timeLabel(event, date),
       task_id: event.task_id,
       task_title: null,
+      task_colleague_text: false,
     })),
   };
 }
 
-/** The section with the linked tasks' titles filled in from `taskTitles`. */
+export type LinkedTask = { readonly title: string; readonly edited_by?: string | null };
+
+/** The section with the linked tasks' titles filled in. */
 export function withTaskTitles(
   section: AgendaTodaySection,
-  taskTitles: ReadonlyMap<string, string>,
+  tasks: ReadonlyMap<string, LinkedTask>,
 ): AgendaTodaySection {
   return {
     ...section,
-    events: section.events.map((event) => ({
-      ...event,
-      task_title: event.task_id === null ? null : (taskTitles.get(event.task_id) ?? null),
-    })),
+    events: section.events.map((event) => {
+      const task = event.task_id === null ? undefined : tasks.get(event.task_id);
+      return {
+        ...event,
+        task_title: task?.title ?? null,
+        task_colleague_text: task !== undefined && (task.edited_by ?? null) !== null,
+      };
+    }),
   };
 }

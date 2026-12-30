@@ -34,7 +34,7 @@ import { uuidSchema } from "@/lib/contracts/common";
 import type { Tables } from "@/lib/db/types";
 import { normaliseTags } from "@/lib/notes/tags";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/session";
+import { getPerson } from "@/lib/supabase/session";
 
 import type { ActionError, ActionErrorCode, ActionResult } from "./projects";
 import { dbErrorMessage } from "@/lib/db/error-message";
@@ -90,6 +90,8 @@ const createNoteSchema = z.object({
    * agent posted this over HTTP", which a Server Action never is.
    */
   source: noteClientSourceSchema.default("text"),
+  /** Filed under Money: read with that right, not with Documents (ADR-0032 D5). */
+  is_money: z.boolean().default(false),
 });
 
 const updateNoteSchema = z
@@ -98,10 +100,14 @@ const updateNoteSchema = z
     body_md: bodySchema.optional(),
     category: noteCategorySchema.optional(),
     tags: noteTagsInputSchema.optional(),
+    is_money: z.boolean().optional(),
   })
   .refine(
     (value) =>
-      value.body_md !== undefined || value.category !== undefined || value.tags !== undefined,
+      value.body_md !== undefined ||
+      value.category !== undefined ||
+      value.tags !== undefined ||
+      value.is_money !== undefined,
     { message: tr("Nothing to update."), path: ["body_md"] },
   );
 
@@ -110,6 +116,7 @@ const listNotesSchema = z.object({
   project_id: uuidSchema,
   category: noteCategorySchema.optional(),
   tag: z.string().trim().min(1).max(64).optional(),
+  is_money: z.boolean().optional(),
   limit: z.number().int().min(1).max(500).default(200),
 });
 
@@ -118,15 +125,18 @@ export type CreateNoteInput = {
   readonly category?: z.infer<typeof noteCategorySchema>;
   readonly tags?: readonly string[];
   readonly source?: z.infer<typeof noteClientSourceSchema>;
+  readonly is_money?: boolean;
 };
 
 export type UpdateNoteInput = {
   readonly body_md?: string;
   readonly category?: z.infer<typeof noteCategorySchema>;
   readonly tags?: readonly string[];
+  readonly is_money?: boolean;
 };
 
 export type ListNotesInput = {
+  readonly is_money?: boolean;
   readonly category?: z.infer<typeof noteCategorySchema>;
   readonly tag?: string;
   readonly limit?: number;
@@ -145,8 +155,8 @@ export async function createNote(
   projectId: string,
   input: CreateNoteInput,
 ): Promise<CreateNoteResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = createNoteSchema.safeParse({ project_id: projectId, ...input });
   if (!parsed.success) return fail("validation_failed", tr("Invalid note."), flatten(parsed.error));
@@ -160,6 +170,7 @@ export async function createNote(
       category: parsed.data.category,
       tags: normaliseTags(parsed.data.tags),
       source: parsed.data.source,
+      ...(parsed.data.is_money ? { is_money: true } : {}),
       // Fixed, never taken from the caller — see the module header.
       author_kind: "admin",
       author_label: "admin",
@@ -184,13 +195,13 @@ export async function createNote(
  * is a fact about the past, and an edit in the browser does not turn a dictation into typing.
  */
 export async function updateNote(id: string, patch: UpdateNoteInput): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = updateNoteSchema.safeParse({ id, ...patch });
   if (!parsed.success) return fail("validation_failed", tr("Invalid note."), flatten(parsed.error));
 
-  const { body_md, category, tags } = parsed.data;
+  const { body_md, category, tags, is_money } = parsed.data;
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -199,6 +210,7 @@ export async function updateNote(id: string, patch: UpdateNoteInput): Promise<Ac
       ...(body_md === undefined ? {} : { body_md }),
       ...(category === undefined ? {} : { category }),
       ...(tags === undefined ? {} : { tags: normaliseTags(tags) }),
+      ...(is_money === undefined ? {} : { is_money }),
     })
     .eq("id", parsed.data.id)
     .select("id");
@@ -219,8 +231,8 @@ export async function updateNote(id: string, patch: UpdateNoteInput): Promise<Ac
  * ones an agent left through a share link — that is the whole point of the admin view.
  */
 export async function deleteNote(id: string): Promise<ActionResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) return fail("validation_failed", tr("Invalid note."));
@@ -254,8 +266,8 @@ export async function listNotes(
   projectId: string,
   input: ListNotesInput = {},
 ): Promise<ListNotesResult> {
-  const admin = await getAdminUser();
-  if (admin === null) return fail("unauthorized", UNAUTHORIZED);
+  const person = await getPerson();
+  if (person === null) return fail("unauthorized", UNAUTHORIZED);
 
   const parsed = listNotesSchema.safeParse({ project_id: projectId, ...input });
   if (!parsed.success)
@@ -269,6 +281,7 @@ export async function listNotes(
     .order("created_at", { ascending: false })
     .limit(parsed.data.limit);
 
+  if (parsed.data.is_money !== undefined) query = query.eq("is_money", parsed.data.is_money);
   if (parsed.data.category !== undefined) query = query.eq("category", parsed.data.category);
 
   if (parsed.data.tag !== undefined) {

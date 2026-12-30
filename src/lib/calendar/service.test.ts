@@ -140,6 +140,15 @@ describe("createEvent", () => {
     expect(rows[0]!.created_by).toBe("atlas");
   });
 
+  it("what the mail server says is kept without addresses: other people read the row", async () => {
+    mailer.sendMail.mockRejectedValue(
+      new Error("550 5.1.1 <alex@example.com>: Recipient rejected (alex@example.com)"),
+    );
+    const res = await createEvent(dentist, "atlas", deps);
+    expect(res.ok && res.event.invite_error).toMatch(/Recipient rejected/);
+    expect(res.ok && res.event.invite_error).not.toContain("@");
+  });
+
   it("missing env: clear failed status naming the variable, no transport, no throw", async () => {
     vi.stubEnv("CALENDAR_SMTP_PASS", "");
     vi.stubEnv("CALENDAR_INVITE_TO", "");

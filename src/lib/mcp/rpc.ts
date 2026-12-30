@@ -84,6 +84,8 @@ export interface McpRpc {
   session(args: McpSessionArgs): Promise<McpSessionResult>;
   call<N extends McpToolRpcName>(fn: N, args: McpToolRpcArgs<N>): Promise<unknown>;
   audit(args: McpAuditArgs): Promise<void>;
+  /** The amounts this agent was given in the last day, through whichever key (ADR-0032 D5a). */
+  shownAmounts(agentId: string): Promise<readonly number[]>;
 }
 
 /* -------------------------------------------------------------------------- */

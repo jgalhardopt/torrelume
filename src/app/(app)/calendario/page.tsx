@@ -19,6 +19,7 @@ import {
 import { uuidSchema } from "@/lib/contracts/common";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { getAdminUser } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
   title: tr("Calendar"),
@@ -69,8 +70,9 @@ export default async function CalendarPage({
 
   const events = read.ok ? read.events : [];
   const loadError = read.ok ? null : read.error.message;
-  // The read above already proved the admin session; the heartbeat needs the service role.
-  const remindWarning = read.ok ? await reminderWarning(createServiceClient(), new Date()) : null;
+  // The heartbeat needs the service role, and only the owner gets reminders.
+  const owner = (await getAdminUser()) !== null;
+  const remindWarning = owner ? await reminderWarning(createServiceClient(), new Date()) : null;
 
   const taskIds = new Set<string>();
   for (const event of events) {
@@ -102,7 +104,7 @@ export default async function CalendarPage({
         weekParam={semana}
         monthParam={mes}
         loadError={loadError}
-        invites={calendarMailConfig().ok}
+        invites={owner && calendarMailConfig().ok}
         remindWarning={remindWarning}
       />
     </PageContainer>

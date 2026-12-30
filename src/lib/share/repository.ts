@@ -84,6 +84,7 @@ export interface ShareRepository {
   /* ---------------------------- Notes ---------------------------- */
 
   /** One project's notes, newest first, capped by the caller. */
+  /** Never one filed under Money (ADR-0032 D5); nor does `getProjectNote` find one. */
   listProjectNotes(projectId: string, limit: number): Promise<ProjectNote[]>;
   insertProjectNote(row: ProjectNoteInsert): Promise<ProjectNote>;
   /**

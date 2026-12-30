@@ -39,6 +39,87 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_grants: {
+        Row: {
+          clients: Database["public"]["Enums"]["access_level"]
+          created_at: string
+          created_by: string | null
+          docs: Database["public"]["Enums"]["access_level"]
+          id: string
+          lead: boolean
+          money: Database["public"]["Enums"]["access_level"]
+          preset: string
+          profile_id: string | null
+          project_id: string | null
+          team_id: string | null
+          work: Database["public"]["Enums"]["access_level"]
+        }
+        Insert: {
+          clients?: Database["public"]["Enums"]["access_level"]
+          created_at?: string
+          created_by?: string | null
+          docs?: Database["public"]["Enums"]["access_level"]
+          id?: string
+          lead?: boolean
+          money?: Database["public"]["Enums"]["access_level"]
+          preset?: string
+          profile_id?: string | null
+          project_id?: string | null
+          team_id?: string | null
+          work?: Database["public"]["Enums"]["access_level"]
+        }
+        Update: {
+          clients?: Database["public"]["Enums"]["access_level"]
+          created_at?: string
+          created_by?: string | null
+          docs?: Database["public"]["Enums"]["access_level"]
+          id?: string
+          lead?: boolean
+          money?: Database["public"]["Enums"]["access_level"]
+          preset?: string
+          profile_id?: string | null
+          project_id?: string | null
+          team_id?: string | null
+          work?: Database["public"]["Enums"]["access_level"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_grants_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "access_grants_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "access_grants_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project_stats"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "access_grants_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "access_grants_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_receipts: {
         Row: {
           action: string
@@ -190,6 +271,7 @@ export type Database = {
           id: string
           kind: Database["public"]["Enums"]["agent_kind"]
           name: string
+          profile_id: string | null
           slug: string
           telegram_chat_id: string | null
         }
@@ -200,6 +282,7 @@ export type Database = {
           id?: string
           kind: Database["public"]["Enums"]["agent_kind"]
           name: string
+          profile_id?: string | null
           slug: string
           telegram_chat_id?: string | null
         }
@@ -210,10 +293,19 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["agent_kind"]
           name?: string
+          profile_id?: string | null
           slug?: string
           telegram_chat_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "agents_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       api_keys: {
         Row: {
@@ -666,6 +758,45 @@ export type Database = {
             columns: ["task_id"]
             isOneToOne: false
             referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      atlas_money_shown: {
+        Row: {
+          amount: number
+          agent_id: string
+          id: number
+          person_id: string
+          shown_at: string
+        }
+        Insert: {
+          amount: number
+          agent_id: string
+          id?: number
+          person_id: string
+          shown_at?: string
+        }
+        Update: {
+          amount?: number
+          agent_id?: string
+          id?: number
+          person_id?: string
+          shown_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atlas_money_shown_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atlas_money_shown_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2034,21 +2165,27 @@ export type Database = {
       }
       profiles: {
         Row: {
+          closed_at: string | null
           created_at: string
           email: string
           id: string
+          name: string | null
           role: string
         }
         Insert: {
+          closed_at?: string | null
           created_at?: string
           email: string
           id: string
+          name?: string | null
           role?: string
         }
         Update: {
+          closed_at?: string | null
           created_at?: string
           email?: string
           id?: string
+          name?: string | null
           role?: string
         }
         Relationships: []
@@ -2209,15 +2346,122 @@ export type Database = {
           },
         ]
       }
+      project_money: {
+        Row: {
+          agreed_value: number | null
+          created_at: string
+          currency: string
+          note_md: string
+          project_id: string
+          updated_at: string
+        }
+        Insert: {
+          agreed_value?: number | null
+          created_at?: string
+          currency?: string
+          note_md?: string
+          project_id: string
+          updated_at?: string
+        }
+        Update: {
+          agreed_value?: number | null
+          created_at?: string
+          currency?: string
+          note_md?: string
+          project_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_money_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "project_stats"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "project_money_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_money_lines: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string
+          document_url: string | null
+          due_on: string | null
+          id: string
+          issued_on: string | null
+          kind: string
+          label: string
+          paid_on: string | null
+          project_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string
+          document_url?: string | null
+          due_on?: string | null
+          id?: string
+          issued_on?: string | null
+          kind: string
+          label: string
+          paid_on?: string | null
+          project_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string
+          document_url?: string | null
+          due_on?: string | null
+          id?: string
+          issued_on?: string | null
+          kind?: string
+          label?: string
+          paid_on?: string | null
+          project_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_money_lines_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project_stats"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "project_money_lines_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_notes: {
         Row: {
           author_kind: string
           author_label: string
+          author_profile_id: string | null
           author_token_hash: string | null
           body_md: string
           category: Database["public"]["Enums"]["note_category"]
           created_at: string
           id: string
+          is_money: boolean
           project_id: string
           share_link_id: string | null
           source: string
@@ -2227,11 +2471,13 @@ export type Database = {
         Insert: {
           author_kind?: string
           author_label?: string
+          author_profile_id?: string | null
           author_token_hash?: string | null
           body_md: string
           category?: Database["public"]["Enums"]["note_category"]
           created_at?: string
           id?: string
+          is_money?: boolean
           project_id: string
           share_link_id?: string | null
           source?: string
@@ -2241,11 +2487,13 @@ export type Database = {
         Update: {
           author_kind?: string
           author_label?: string
+          author_profile_id?: string | null
           author_token_hash?: string | null
           body_md?: string
           category?: Database["public"]["Enums"]["note_category"]
           created_at?: string
           id?: string
+          is_money?: boolean
           project_id?: string
           share_link_id?: string | null
           source?: string
@@ -2253,6 +2501,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "project_notes_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "project_notes_project_id_fkey"
             columns: ["project_id"]
@@ -2535,6 +2790,7 @@ export type Database = {
           body_md: string
           created_at: string
           id: string
+          is_money: boolean
           project_id: string
           series_id: string
           superseded_by: string | null
@@ -2549,6 +2805,7 @@ export type Database = {
           body_md: string
           created_at?: string
           id?: string
+          is_money?: boolean
           project_id: string
           series_id?: string
           superseded_by?: string | null
@@ -2563,6 +2820,7 @@ export type Database = {
           body_md?: string
           created_at?: string
           id?: string
+          is_money?: boolean
           project_id?: string
           series_id?: string
           superseded_by?: string | null
@@ -2898,9 +3156,11 @@ export type Database = {
           assignee_type: Database["public"]["Enums"]["assignee_type"]
           completed_at: string | null
           created_at: string
+          created_by: string | null
           deadline_at: string | null
           deleted_at: string | null
           description_md: string
+          edited_by: string | null
           external_ref: string | null
           id: string
           idempotency_key: string | null
@@ -2925,9 +3185,11 @@ export type Database = {
           assignee_type?: Database["public"]["Enums"]["assignee_type"]
           completed_at?: string | null
           created_at?: string
+          created_by?: string | null
           deadline_at?: string | null
           deleted_at?: string | null
           description_md?: string
+          edited_by?: string | null
           external_ref?: string | null
           id?: string
           idempotency_key?: string | null
@@ -2952,9 +3214,11 @@ export type Database = {
           assignee_type?: Database["public"]["Enums"]["assignee_type"]
           completed_at?: string | null
           created_at?: string
+          created_by?: string | null
           deadline_at?: string | null
           deleted_at?: string | null
           description_md?: string
+          edited_by?: string | null
           external_ref?: string | null
           id?: string
           idempotency_key?: string | null
@@ -2974,6 +3238,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "tasks_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tasks_assignee_id_fkey"
             columns: ["assignee_id"]
@@ -3010,6 +3281,57 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      team_members: {
+        Row: {
+          created_at: string
+          profile_id: string
+          team_id: string
+        }
+        Insert: {
+          created_at?: string
+          profile_id: string
+          team_id: string
+        }
+        Update: {
+          created_at?: string
+          profile_id?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_members_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_members_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      teams: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
       }
       usage_ledger: {
         Row: {
@@ -3163,6 +3485,7 @@ export type Database = {
         }
         Returns: Json
       }
+      agent_holds_task: { Args: { p_task_id: string }; Returns: boolean }
       agent_key_check: { Args: { p_key_hash: string }; Returns: Json }
       agent_mcp_session: {
         Args: {
@@ -3174,6 +3497,17 @@ export type Database = {
           p_tool?: string
         }
         Returns: Json
+      }
+      agent_money_recent: { Args: { p_agent_id: string }; Returns: number[] }
+      agent_names: {
+        Args: never
+        Returns: {
+          active: boolean
+          id: string
+          kind: Database["public"]["Enums"]["agent_kind"]
+          name: string
+          profile_id: string
+        }[]
       }
       agent_parse_ts: { Args: { p_value: string }; Returns: string }
       agent_project_get: {
@@ -3430,6 +3764,16 @@ export type Database = {
         Args: never
         Returns: boolean
       }
+      atlas_money_access: { Args: { p_allowed: boolean }; Returns: number }
+      atlas_money_read: {
+        Args: { p_key_id: string; p_person: string; p_project?: string }
+        Returns: Json
+      }
+      atlas_money_recent: { Args: { p_key_id: string }; Returns: number[] }
+      atlas_money_remember: {
+        Args: { p_amounts: number[]; p_key_id: string; p_person: string }
+        Returns: undefined
+      }
       atlas_notify: { Args: { payload: Json }; Returns: undefined }
       decide_approval: {
         Args: {
@@ -3460,6 +3804,7 @@ export type Database = {
         Returns: Json
       }
       is_admin: { Args: never; Returns: boolean }
+      is_member: { Args: never; Returns: boolean }
       kill_switch: { Args: { p_reason?: string }; Returns: Json }
       ledger_heartbeat: { Args: { p_detail?: Json }; Returns: Json }
       ledger_spend_since: {
@@ -3615,9 +3960,89 @@ export type Database = {
         Args: { p_mandate_id: string; p_period?: string }
         Returns: number
       }
+      member_projects: {
+        Args: {
+          p_level: Database["public"]["Enums"]["access_level"]
+          p_part: Database["public"]["Enums"]["access_part"]
+          p_person: string
+        }
+        Returns: string[]
+      }
+      may_write_task: { Args: { p_task_id: string }; Returns: boolean }
       mint_mandate_key: {
         Args: { p_mandate_id: string; p_name?: string }
         Returns: Json
+      }
+      my_access: {
+        Args: never
+        Returns: {
+          clients: Database["public"]["Enums"]["access_level"]
+          docs: Database["public"]["Enums"]["access_level"]
+          lead: boolean
+          money: Database["public"]["Enums"]["access_level"]
+          project_id: string
+          work: Database["public"]["Enums"]["access_level"]
+        }[]
+      }
+      my_contacts: {
+        Args: { p_level: Database["public"]["Enums"]["access_level"] }
+        Returns: string[]
+      }
+      my_new_contact: {
+        Args: { p_created_at: string; p_created_by: string; p_id: string }
+        Returns: boolean
+      }
+      my_new_organization: {
+        Args: { p_created_at: string; p_created_by: string; p_id: string }
+        Returns: boolean
+      }
+      my_organizations: {
+        Args: { p_level: Database["public"]["Enums"]["access_level"] }
+        Returns: string[]
+      }
+      my_projects: {
+        Args: {
+          p_level: Database["public"]["Enums"]["access_level"]
+          p_part: Database["public"]["Enums"]["access_part"]
+        }
+        Returns: string[]
+      }
+      my_tasks: {
+        Args: { p_level: Database["public"]["Enums"]["access_level"] }
+        Returns: string[]
+      }
+      person_admit: {
+        Args: { p_name: string; p_profile_id: string }
+        Returns: undefined
+      }
+      person_can: {
+        Args: {
+          p_level: Database["public"]["Enums"]["access_level"]
+          p_part: Database["public"]["Enums"]["access_part"]
+          p_person: string
+          p_project: string
+        }
+        Returns: boolean
+      }
+      person_close: {
+        Args: { p_profile_id: string; p_tasks_to?: string }
+        Returns: number
+      }
+      person_new_contact: {
+        Args: {
+          p_emails: string[]
+          p_is_primary: boolean
+          p_job_title: string | null
+          p_name: string
+          p_phones: string[]
+          p_project_id: string
+          p_role: string
+        }
+        Returns: string
+      }
+      person_task_event: {
+        Args: { p_payload?: Json; p_task_id: string; p_type: string }
+        Returns: undefined
       }
       promote_admin:
         | { Args: { email: string }; Returns: undefined }
@@ -3646,6 +4071,7 @@ export type Database = {
         }
         Returns: Json
       }
+      sees_every_project: { Args: never; Returns: boolean }
       sentinel_briefing: {
         Args: { p_expiring_days?: number; p_now?: string; p_time_zone?: string }
         Returns: Json
@@ -3677,6 +4103,8 @@ export type Database = {
       show_trgm: { Args: { "": string }; Returns: string[] }
     }
     Enums: {
+      access_level: "none" | "read" | "write"
+      access_part: "base" | "work" | "docs" | "clients" | "money"
       agent_kind: "human" | "ai"
       approval_decision: "pending" | "approved" | "rejected" | "answered"
       assignee_type: "admin" | "human" | "ai" | "guest" | "unassigned"
@@ -3885,6 +4313,8 @@ export const Constants = {
   },
   public: {
     Enums: {
+      access_level: ["none", "read", "write"],
+      access_part: ["base", "work", "docs", "clients", "money"],
       agent_kind: ["human", "ai"],
       approval_decision: ["pending", "approved", "rejected", "answered"],
       assignee_type: ["admin", "human", "ai", "guest", "unassigned"],

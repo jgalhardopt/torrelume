@@ -9,9 +9,10 @@ import { createAnonClient } from "@/lib/supabase/anon";
 import { sessionCookieOptions } from "@/lib/supabase/cookies";
 import { adminEmailOrUndefined, loginPrefillEmail } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
-import { safeNextPath } from "@/lib/supabase/routing";
-import { isAllowedLoginEmail, normalizeEmail } from "./email-gate";
-import { loginGuard, NONCE_COOKIE, NONCE_TTL_MS } from "./login-guard";
+import { maySignIn } from "@/lib/people/sign-in";
+import { isAdminEmail, safeNextPath } from "@/lib/supabase/routing";
+import { normalizeEmail } from "./email-gate";
+import { loginGuards, NONCE_COOKIE, NONCE_TTL_MS } from "./login-guard";
 import { stampOtpMark } from "./otp-mark";
 
 import type { LoginState } from "./login-state";
@@ -26,8 +27,10 @@ import type { LoginState } from "./login-state";
  *
  * Two kinds of limit: per caller here (`clientIp`: the hop the trusted proxy wrote), and overall in
  * `login-guard.ts`, which explains why neither a stranger with many addresses nor one who knows the
- * admin's gets far. Nothing in an answer (text, cookie, time it takes) tells whether an address is the
- * admin's, except while mail does not work: then the owner has to see it.
+ * admin's gets far. Nothing in an answer (text, cookie, time it takes) tells whether an address may
+ * sign in, except while mail does not work: then the owner has to see it.
+ *
+ * Who may sign in: the owner (`ADMIN_EMAIL`) and the people the owner let in (ADR-0032 D9).
  */
 
 /**
@@ -50,11 +53,15 @@ const CODE_REFUSED = tr("Invalid or expired code. Request a new one.");
 /** Says nothing about any account: without `ADMIN_EMAIL` nobody can sign in at all. */
 const NOT_SET_UP = tr("This install is not set up yet. Run npm run setup on the server.");
 
-/** A code request is a mail send; unlimited retries spam the admin inbox. */
+/** A code request is a mail send; unlimited retries spam an inbox. Per caller and address typed. */
 const LOGIN_LIMIT_PER_IP = { limit: 5, windowMs: 15 * 60_000 } as const;
 
-/** The code is the guessable half; cap attempts tightly. */
+/** The code is the guessable half; cap attempts tightly. Per caller and address typed. */
 const VERIFY_LIMIT_PER_IP = { limit: 8, windowMs: 15 * 60_000 } as const;
+
+/** Over all addresses one caller types: an office of ten behind one line still gets in. */
+const LOGIN_LIMIT_PER_IP_IN_ALL = { limit: 20, windowMs: 15 * 60_000 } as const;
+const VERIFY_LIMIT_PER_IP_IN_ALL = { limit: 40, windowMs: 15 * 60_000 } as const;
 
 const RATE_LIMITED = tr("Too many requests. Try again in a few minutes.");
 
@@ -94,7 +101,11 @@ export async function requestLoginCode(
   const startedAt = Date.now();
   // Before any mail is sent, so a runaway client cannot drain the email quota.
   const { bucket, network } = await caller();
-  if (!rateLimit(`login:${bucket}`, LOGIN_LIMIT_PER_IP).ok) {
+  const typed = normalizeEmail(formData.get("email")) ?? "";
+  if (
+    !rateLimit(`login:${bucket}`, LOGIN_LIMIT_PER_IP_IN_ALL).ok ||
+    !rateLimit(`login:${bucket}:${typed}`, LOGIN_LIMIT_PER_IP).ok
+  ) {
     return { status: "error", message: RATE_LIMITED };
   }
 
@@ -103,7 +114,7 @@ export async function requestLoginCode(
 
   // Every browser gets the cookie, whatever it typed; only a sent code makes it count.
   const store = await cookies();
-  const nonce = loginGuard.nonceFor(store.get(NONCE_COOKIE)?.value);
+  const nonce = loginGuards.general.nonceFor(store.get(NONCE_COOKIE)?.value);
   store.set(NONCE_COOKIE, nonce, {
     httpOnly: true,
     sameSite: "lax",
@@ -114,14 +125,15 @@ export async function requestLoginCode(
 
   /** What everybody is told when nothing was sent; the wait hides which reason it was. */
   const asIfSent = async (): Promise<LoginState> => {
-    await loginGuard.pace("send", startedAt);
+    await loginGuards.general.pace("send", startedAt);
     return { status: "code", message: GENERIC_SENT };
   };
-  // An install that prints the admin's address on this page has nothing to hide, so it can say why.
-  const openAddress = loginPrefillEmail() !== undefined;
 
   const email = normalizeEmail(formData.get("email"));
-  if (email === null || !isAllowedLoginEmail(email, admin)) return asIfSent();
+  if (email === null || !(await maySignIn(email, admin))) return asIfSent();
+  const loginGuard = loginGuards.of(email);
+  // An install that prints the admin's address on this page has nothing to hide about that one.
+  const openAddress = isAdminEmail(email, loginPrefillEmail());
 
   if (!loginGuard.maySend(nonce)) {
     // The pause is shorter than a code lives, so there is one in the inbox.
@@ -133,16 +145,23 @@ export async function requestLoginCode(
       : { status: "error", message: RATE_LIMITED };
   }
 
+  const slot = isAdminEmail(email, admin) ? null : loginGuards.takePeopleSlot(email);
+  if (slot !== null && "refused" in slot) {
+    loginGuard.notSent();
+    if (slot.living) loginGuard.joinLast(nonce, network);
+    else console.error("torrelume auth: no code sent, people have used up this hour's codes");
+    return asIfSent();
+  }
+
   try {
     // Without cookies: the usual client would set some on this answer only (see `createAnonClient`).
     const { error } = await createAnonClient().auth.signInWithOtp({
       email,
       options: {
-        // Only ADMIN_EMAIL ever reaches this call, so allowing creation is not
-        // open signup — it just lets the very first login bootstrap the auth
-        // user. The real admin gate is the `profiles.role = 'admin'` row, which
-        // is provisioned separately (docs/01) and checked by getAdminUser().
-        shouldCreateUser: true,
+        // Only the owner's first sign-in may make an account; the real gate is the
+        // `profiles.role = 'admin'` row, which is provisioned separately (docs/01) and checked by
+        // getAdminUser(). Everybody else has one since the owner let them in.
+        shouldCreateUser: isAdminEmail(email, admin),
         // Deliberately *no* `emailRedirectTo`: with none, Supabase emails the OTP code
         // (the template's `{{ .Token }}`) instead of a link, and the code is typed into the
         // app. A link would drag an installed PWA into the browser — the exact failure ADR-0015
@@ -155,6 +174,11 @@ export async function requestLoginCode(
       console.error(
         `torrelume auth: signInWithOtp failed — ${error.code ?? "no-code"}: ${error.message}`,
       );
+      if (error.code === "over_email_send_rate_limit") {
+        // The one refusal that proves no mail was tried. Any other may have cost one.
+        slot?.notTried();
+        console.error("torrelume auth: the auth server's mail limit for this hour is used up");
+      } else slot?.failed();
       const cooldown = typeof error.code === "string" && error.code.includes("rate_limit");
       const slowDown = error.message.includes("60 seconds");
       if (cooldown || slowDown) {
@@ -171,6 +195,7 @@ export async function requestLoginCode(
     await loginGuard.pace("send", startedAt);
   } catch (error) {
     loginGuard.notSent();
+    slot?.failed();
     // Misconfigured environment, network failure: the detail is for the operator only.
     console.error(
       `torrelume auth: could not reach the auth server — ${error instanceof Error ? error.message : "unknown error"}`,
@@ -186,7 +211,12 @@ export async function verifyLoginCode(
   formData: FormData,
 ): Promise<LoginState> {
   const startedAt = Date.now();
-  if (!rateLimit(`login-verify:${(await caller()).bucket}`, VERIFY_LIMIT_PER_IP).ok) {
+  const { bucket, network } = await caller();
+  const typed = normalizeEmail(formData.get("email")) ?? "";
+  if (
+    !rateLimit(`login-verify:${bucket}`, VERIFY_LIMIT_PER_IP_IN_ALL).ok ||
+    !rateLimit(`login-verify:${bucket}:${typed}`, VERIFY_LIMIT_PER_IP).ok
+  ) {
     return { status: "error", message: RATE_LIMITED };
   }
 
@@ -195,16 +225,18 @@ export async function verifyLoginCode(
 
   // One answer for a wrong code, a wrong address and a used-up budget.
   const refused = async (): Promise<LoginState> => {
-    await loginGuard.pace("check", startedAt);
+    await loginGuards.general.pace("check", startedAt);
     return { status: "error", message: CODE_REFUSED };
   };
 
   const email = normalizeEmail(formData.get("email"));
   const code = parseCode(formData.get("code"));
-  if (email === null || code === null || !isAllowedLoginEmail(email, admin)) return refused();
+  if (email === null || code === null || !(await maySignIn(email, admin))) return refused();
+  const loginGuard = loginGuards.of(email);
 
   const store = await cookies();
-  if (!loginGuard.mayCheck(store.get(NONCE_COOKIE)?.value)) {
+  const nonce = store.get(NONCE_COOKIE)?.value;
+  if (!loginGuard.mayCheck(nonce, network)) {
     console.warn(
       "torrelume auth: code not checked, too many attempts (npm run admin:code prints a link)",
     );
@@ -225,7 +257,8 @@ export async function verifyLoginCode(
       return refused();
     }
 
-    loginGuard.signedIn();
+    loginGuard.signedIn(nonce);
+    loginGuards.peopleSignedIn(email);
     store.set(NONCE_COOKIE, "", { path: "/login", maxAge: 0 });
     stampOtpMark(store);
   } catch (error) {

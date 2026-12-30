@@ -1285,6 +1285,7 @@ export function reportRows({ t, ago }: SeedContext, mandateOf: (agent: AgentKey)
     body: Text,
   ): Row =>
     seedRow("reports", {
+      is_money: false,
       id: id(name, version),
       series_id: series(name),
       version,

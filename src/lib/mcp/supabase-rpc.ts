@@ -58,6 +58,12 @@ export function createSupabaseMcpRpc(client: SupabaseClient<Database>): McpRpc {
       });
       if (error) throw rpcFailure("append_audit", error.code);
     },
+
+    async shownAmounts(agentId) {
+      const { data, error } = await client.rpc("agent_money_recent", { p_agent_id: agentId });
+      if (error || data === null) throw rpcFailure("agent_money_recent", error?.code);
+      return data.map(Number);
+    },
   };
 }
 

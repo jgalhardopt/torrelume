@@ -9,7 +9,7 @@ const getAdminUser = vi.fn();
 const createClient = vi.fn();
 const summariseTranscript = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/crm/transcript", () => ({ summariseTranscript }));
 

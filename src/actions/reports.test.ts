@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getAdminUser = vi.fn();
 const createClient = vi.fn();
 
-vi.mock("@/lib/supabase/session", () => ({ getAdminUser }));
+vi.mock("@/lib/supabase/session", () => ({ getAdminUser, getPerson: getAdminUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 
 const { getReport, listProjectReports } = await import("./reports");
@@ -56,7 +56,7 @@ describe("listProjectReports", () => {
     createClient.mockResolvedValue({ from: vi.fn(() => q) });
     expect(await listProjectReports(PROJECT)).toEqual({
       ok: true,
-      reports: [meta],
+      reports: [{ ...meta, is_money: false }],
       truncated: false,
     });
     expect(String(q.calls.find((c) => c.method === "select")?.args[0])).not.toContain("body_md");

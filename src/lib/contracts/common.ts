@@ -87,8 +87,14 @@ export type ApiScope = z.infer<typeof apiScopeSchema>;
  * migration 112). Recognised when a key is verified, so the CRM routes check them like any scope;
  * not in `apiScopeValues`, so Definições never offers one on a new key. Migration 121
  * (ADR-0027 A5) adds `contacts:write`: create and edit people, same guard, only with `contacts:read`.
+ * Migration 163 (ADR-0032 D5a) adds `money:read`: same guard, switched by the owner.
  */
-export const atlasScopeValues = ["contacts:read", "interactions:write", "contacts:write"] as const;
+export const atlasScopeValues = [
+  "contacts:read",
+  "interactions:write",
+  "contacts:write",
+  "money:read",
+] as const;
 export type AtlasScope = (typeof atlasScopeValues)[number];
 /** Every scope a verified key can carry: the three above plus Atlas's. */
 export const agentScopeSchema = z.enum([...apiScopeValues, ...atlasScopeValues]);

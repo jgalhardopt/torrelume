@@ -73,8 +73,13 @@ describe("api scopes", () => {
 
   // ADR-0027 A3 — Atlas-only scopes are recognised on a verified key but are not in the
   // list Definições offers (only a trigger-guarded grant puts them on Atlas's key).
-  it("knows Atlas's contacts scopes apart from the creatable ones", () => {
-    expect(atlasScopeValues).toEqual(["contacts:read", "interactions:write", "contacts:write"]);
+  it("knows Atlas's own scopes apart from the creatable ones", () => {
+    expect(atlasScopeValues).toEqual([
+      "contacts:read",
+      "interactions:write",
+      "contacts:write",
+      "money:read",
+    ]);
     expect(agentScopeSchema.options).toEqual([
       "ingest",
       "agent:read",
@@ -84,8 +89,10 @@ describe("api scopes", () => {
       "contacts:read",
       "interactions:write",
       "contacts:write",
+      "money:read",
     ]);
     expect(apiScopeSchema.safeParse("contacts:read").success).toBe(false);
+    expect(apiScopeSchema.safeParse("money:read").success).toBe(false);
     // ADR-0027 A5 — the write scope is Atlas-only too, never offered by Definições.
     expect(apiScopeSchema.safeParse("contacts:write").success).toBe(false);
     expect(agentScopeSchema.safeParse("mail:read").success).toBe(false);

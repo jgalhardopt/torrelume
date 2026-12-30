@@ -1,13 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadHelp } from "@/app/(admin)/manual/actions";
+import { loadHelp } from "@/app/(app)/(admin)/manual/actions";
 import { useEscapeOverlay } from "@/components/overlay-stack";
 import { loadHelpSections } from "@/lib/manual";
 import { HelpButton } from "./HelpButton";
 import { HELP_DIALOG_TITLE } from "./HelpDialog";
 
-vi.mock("@/app/(admin)/manual/actions", () => ({ loadHelp: vi.fn() }));
+vi.mock("@/app/(app)/(admin)/manual/actions", () => ({ loadHelp: vi.fn() }));
 const HELP_SECTIONS = await loadHelpSections();
 
 beforeEach(() => {

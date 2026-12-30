@@ -76,6 +76,8 @@ export function makeProjectNote(overrides: Partial<ProjectNote> = {}): ProjectNo
     author_label: "admin",
     // No token by default, so a fixture note is not guest-editable.
     author_token_hash: null,
+    author_profile_id: null,
+    is_money: false,
     share_link_id: null,
     created_at: "2026-09-01T00:00:00.000Z",
     updated_at: "2026-09-01T00:00:00.000Z",
@@ -96,6 +98,8 @@ export function makeShareTask(overrides: Partial<ShareTask> = {}): ShareTask {
     assignee_type: "unassigned",
     assignee_id: null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     origin: "ui",
     source: null,
     external_ref: null,
@@ -204,7 +208,7 @@ export function createMemoryShareRepository(seed: MemoryShareSeed = {}): MemoryS
 
     async listProjectNotes(projectId, limit) {
       return state.notes
-        .filter((note) => note.project_id === projectId)
+        .filter((note) => note.project_id === projectId && !note.is_money)
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .slice(0, limit);
     },
@@ -232,7 +236,7 @@ export function createMemoryShareRepository(seed: MemoryShareSeed = {}): MemoryS
     },
 
     async getProjectNote(id) {
-      return state.notes.find((note) => note.id === id) ?? null;
+      return state.notes.find((note) => note.id === id && !note.is_money) ?? null;
     },
 
     async updateProjectNote(id, patch: ProjectNotePatch) {

@@ -391,6 +391,10 @@ export const BRIEF_TOO_LONG_MESSAGE = tr(
   "The task's text is too long to read aloud. Ask {owner} for short instructions for the agent, or they can delegate it in the app.",
 );
 
+export const COLLEAGUE_TEXT_MESSAGE = tr(
+  "A colleague wrote this task or changed its text. No agent starts on it until {owner} has read it and accepted the text in the app.",
+);
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Every uuid string in the arguments, lower case (recursively). */
 export function lowerUuids(value: unknown): unknown {
@@ -638,6 +642,8 @@ async function runTool(
         return refused(name, fcId, "args_invalid", TOO_LONG_MESSAGE);
       if (readback.code === "brief_too_long")
         return refused(name, fcId, "args_invalid", BRIEF_TOO_LONG_MESSAGE);
+      if (readback.code === "colleague_text")
+        return refused(name, fcId, "forbidden", COLLEAGUE_TEXT_MESSAGE);
       if (readback.code === "command_too_long")
         return refused(name, fcId, "forbidden", COMMAND_TOO_LONG_MESSAGE);
       return refused(name, fcId, readback.code);

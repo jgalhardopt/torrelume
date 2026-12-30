@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Every project in sight. Agents wait for your signal.</b><br>
-  A self-hosted canvas for your projects and a control room for your AI agents, made for one person. Open source under Apache-2.0.
+  A self-hosted canvas for your projects and a control room for your AI agents, for you alone or with a few colleagues. Open source under Apache-2.0.
 </p>
 
 <p align="center">
@@ -66,7 +66,7 @@ It installs on your phone from the browser, and speaks English and Portuguese.
   <img src="docs/images/phone-control-room.png" alt="The control room on a phone" width="240">
 </p>
 
-**It is for** one person who runs several projects, uses AI agents, and wants to host the overview themselves. **It is not for** teams: there are no accounts for other people. They get share links.
+**It is for** one person who runs several projects, uses AI agents, and wants to host the overview themselves, alone or with a few colleagues. You can let up to about ten people in: each signs in with a code of their own and sees the projects, and the parts of each project, that you gave them. What a project is worth is a part of its own, closed unless you open it. **It is not for** larger organizations: there is one owner, mail, the assistant and the agents are the owner's alone, and only the owner answers an agent's question.
 
 ## Host it yourself
 
@@ -125,7 +125,7 @@ One Next.js application over Supabase. The rules that matter, such as who may ap
 
 - **Young.** This is version 0.1. Its author uses it every day, but few others have. Expect rough edges and read the [changelog](CHANGELOG.md) before you update.
 - **One maintainer**, in his own time. Answers can take a while.
-- **One owner per install**, one process, no teams.
+- **One owner per install**, one process. [Other people](docs/09-USER-AND-AGENT-GUIDE.md#3-other-people) work in the projects you give them; this part is new, so read [what it does not protect against](SECURITY.md#with-other-people-in-the-app) first.
 - **Written with AI.** Most of this code was written by AI coding agents under one person's direction. It has a large test suite and had a security review before its release, which AI agents also did. **Nobody independent has audited it.** Read [what it does and does not protect against](SECURITY.md) before you put it on the internet.
 - **Free, all of it.** There is no paid edition and no hosted service. The app sends no telemetry.
 

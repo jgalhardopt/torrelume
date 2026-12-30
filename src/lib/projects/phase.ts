@@ -6,6 +6,7 @@
  * the manual and the tests never disagree.
  */
 import { tr } from "@/i18n/work";
+import { personOf, type PeopleNames } from "@/lib/people/viewer";
 import type { ProjectPhase } from "@/lib/contracts/report";
 import { PROJECT_PHASE_FLOW } from "@/lib/contracts/workspace-limits";
 
@@ -29,15 +30,17 @@ export function phaseStep(phase: ProjectPhase): number {
 }
 
 export interface PhaseActor {
-  readonly kind: "owner" | "agent" | "system";
+  readonly kind: "owner" | "person" | "agent" | "system";
   readonly label: string;
 }
 
 /**
- * `projects.phase_updated_by` / `project_phase_history.actor`: `owner`, `agent:<slug>` or `system`
+ * `projects.phase_updated_by` / `project_phase_history.actor`: `owner`, `person:<id>`, `agent:<slug>` or `system`
  * (set by the database's trigger, docs/01 §9.14.6). Anything else reads as the system.
  */
-export function phaseActor(actor: string | null | undefined): PhaseActor {
+export function phaseActor(actor: string | null | undefined, names?: PeopleNames): PhaseActor {
+  const person = personOf(actor, names);
+  if (person !== null) return { kind: "person", label: person };
   if (actor === "owner") return { kind: "owner", label: tr("{owner}") };
   if (typeof actor === "string" && actor.startsWith("agent:") && actor.length > 6) {
     return { kind: "agent", label: actor.slice(6, 70) };

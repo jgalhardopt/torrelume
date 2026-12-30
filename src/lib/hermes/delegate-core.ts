@@ -56,6 +56,8 @@ export interface DelegateTask {
   readonly metadata: Json;
   /** The card already on it, from an earlier delegation or another key. */
   readonly external_ref: string | null;
+  /** Another person whose words are in the task (ADR-0032 D7). */
+  readonly edited_by: string | null;
 }
 
 export interface DelegateInput {
@@ -87,7 +89,7 @@ export type DelegateOutcome =
     }
   /** The task vanished between the read and the claim (or RLS hid it). */
   | { readonly ok: false; readonly kind: "not_found"; readonly message: string }
-  /** The pinned repo does not exist or does not belong to the task's project. */
+  /** The pinned repo is not the project's, or the task carries a colleague's words nobody accepted. */
   | { readonly ok: false; readonly kind: "validation"; readonly message: string }
   | { readonly ok: false; readonly kind: "internal"; readonly message: string };
 
@@ -183,6 +185,12 @@ export async function loadHermesProject(
 /** ADR-0017 — the payload shape docs/02 §6.1 carries, or `null` for "no repo". */
 export type HermesRepoRef = { readonly url: string; readonly name: string } | null;
 
+/** Why a task with a colleague's words in it is not handed over. */
+export const COLLEAGUE_TEXT_FIRST = (): string =>
+  tr(
+    "A colleague wrote this task, changed its text or assigned it. Read it and accept the text on the task first.",
+  );
+
 type HermesRepoResult =
   | { readonly ok: true; readonly repo: HermesRepoRef }
   | { readonly ok: false; readonly kind: "not_found" | "validation"; readonly message: string }
@@ -247,6 +255,11 @@ export async function delegateToHermes(
 ): Promise<DelegateOutcome> {
   const { task, agent, actor } = input;
   const via = input.via ?? DELEGATE_VIA;
+
+  // A worker takes a task's text for its orders, and its key may reach other projects. So this is where a
+  // colleague's words stop, whichever door the hand-off came through and whatever instructions go with it: the
+  // title and the task itself reach the worker too.
+  if (task.edited_by) return { ok: false, kind: "validation", message: COLLEAGUE_TEXT_FIRST() };
 
   const projectResult = await loadHermesProject(supabase, task.project_id);
   if (!projectResult.ok) return { ok: false, kind: "internal", message: projectResult.message };

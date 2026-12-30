@@ -7,13 +7,20 @@
  * (`refused-cookie.ts`) or raises an event (`announce.ts`); many screens only say "could not save",
  * so the reason appears here as a toast, unless the screen has already given it.
  */
-import { useEffect } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { tr } from "@/i18n/common";
 import { DEMO_REFUSAL_EVENT } from "@/lib/demo/announce";
-import { REFUSED_COOKIE } from "@/lib/demo/constants";
+import { DEMO_OWNER_NAME, REFUSED_COOKIE } from "@/lib/demo/constants";
 import { DEMO_REPO_URL, DEMO_SELF_HOST_URL } from "@/lib/demo/links";
 import { demoRefusalMessage } from "@/lib/demo/refusal";
+import {
+  DEMO_PEOPLE,
+  DEMO_PERSON_NAMES,
+  isDemoPerson,
+  SEE_AS_PATH,
+  type DemoPersonKey,
+} from "@/lib/demo/see-as";
 import "./demo-banner.css";
 import { ToastProvider, useToast } from "./Toaster";
 
@@ -61,17 +68,82 @@ function RefusalToasts() {
   return null;
 }
 
-export function DemoBanner() {
+/** What each of the four was given, in a few words (`src/lib/demo/seed/team.ts`). */
+const WHAT_THEY_HAVE: Readonly<Record<DemoPersonKey, () => string>> = {
+  tamsin: () => tr("leads one project"),
+  noor: () => tr("works on two projects"),
+  idris: () => tr("keeps the accounts, sees Money"),
+  maeve: () => tr("reads one project"),
+};
+const OWNER = "owner";
+
+/**
+ * "See as": the app as one of the four invented colleagues gets it. The choice goes to the server,
+ * which answers every question from then on with that person's rights, and the page starts again
+ * from the canvas, the one place everybody has.
+ */
+function SeeAs({ current }: { readonly current: DemoPersonKey | null }) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+
+  async function choose(value: string): Promise<void> {
+    setBusy(true);
+    try {
+      await fetch(SEE_AS_PATH, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ person: isDemoPerson(value) ? value : null }),
+      });
+    } finally {
+      // A whole new page: every layout has to ask again who is looking.
+      window.location.replace("/");
+    }
+  }
+
+  return (
+    <span className="flex min-w-0 shrink items-center gap-1.5">
+      <label htmlFor={id} className="hidden shrink-0 sm:inline">
+        {tr("See as")}
+      </label>
+      <select
+        id={id}
+        aria-label={tr("See as")}
+        className={
+          "demo-see-as border-border text-text focus-visible:ring-teal min-w-0 rounded-sm border bg-transparent outline-none focus-visible:ring-2"
+        }
+        data-testid="demo-see-as"
+        value={current ?? OWNER}
+        disabled={busy}
+        onChange={(event) => void choose(event.target.value)}
+      >
+        <option
+          value={OWNER}
+        >{`${DEMO_OWNER_NAME}: ${tr("runs the studio, sees everything")}`}</option>
+        {DEMO_PEOPLE.map((key) => (
+          <option key={key} value={key}>
+            {`${DEMO_PERSON_NAMES[key]}: ${WHAT_THEY_HAVE[key]()}`}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+export function DemoBanner({ seeAs = null }: { readonly seeAs?: DemoPersonKey | null }) {
   return (
     <>
       <aside
         aria-label={tr("About this demo")}
         className="demo-banner bg-surface text-text-muted border-border border-b text-xs"
       >
-        <span className="min-w-0 truncate sm:hidden">{tr("Demo: invented data")}</span>
-        <span className="hidden min-w-0 truncate sm:inline">
+        <span className="shrink-0 sm:hidden">{tr("Demo")}</span>
+        <span className="hidden min-w-0 truncate lg:inline">
           {tr("Demo: invented data, resets when you leave")}
         </span>
+        <span className="hidden min-w-0 truncate sm:inline lg:hidden">
+          {tr("Demo: invented data")}
+        </span>
+        <SeeAs current={seeAs} />
         <span className="flex shrink-0 gap-3">
           <a className={LINK} href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
             GitHub

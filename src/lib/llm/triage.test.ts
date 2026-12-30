@@ -36,6 +36,8 @@ const TASK: TaskRecord = {
   assignee_type: "ai",
   assignee_id: null,
   repo_id: null,
+  created_by: null,
+  edited_by: null,
   origin: "webhook",
   source: "hermes:dev",
   external_ref: null,

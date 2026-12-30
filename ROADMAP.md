@@ -16,6 +16,11 @@ changes the order. Discuss it in [Discussions](../../discussions).
 
 ## Known gaps
 
+- Other people in the app have been tried on the Docker stack only. On a project at supabase.com two things are open that only a
+  gateway of your own can close: see [SECURITY.md](SECURITY.md#with-other-people-in-the-app).
+- A person you let in works in projects, contacts and the calendar. Mail, the assistant and agents are the owner's, and only the owner
+  answers an agent's question.
+
 - A request with the agent's own options can still be approved without choosing one through the API or by voice. On screen
   it cannot.
 - The database stores a few texts in Portuguese (the reason of "Stop everything", the mail digest) whatever the language.
@@ -24,6 +29,9 @@ changes the order. Discuss it in [Discussions](../../discussions).
 
 ## Later
 
+- For the people you let in: a mailbox, a calendar and an assistant of their own; project leads who answer agents' questions and
+  hand work to agents; keys made by others; "only the tasks assigned to me"; files stored under Money.
+
 - Recurring checks (code, security, accessibility, links) whose findings become tasks.
 - Agent sessions inside the app: the plan, the changes and the permission questions, next to the project.
 - Reading calendar invitations back, not only sending them.
@@ -31,7 +39,7 @@ changes the order. Discuss it in [Discussions](../../discussions).
 
 ## Not planned
 
-- **Teams, roles and accounts for several people.** The app has one owner. Other people get share links.
+- **More than one owner, or separate organizations in one install.** One person owns an install and reads everything in it.
 - **A hosted service or a paid edition.**
 - **Agents that send mail.** They may read inside a window you open and leave a draft. Sending stays yours.
 - **A mobile app.** The web app installs on a phone and works there.

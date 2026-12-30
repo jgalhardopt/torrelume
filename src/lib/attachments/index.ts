@@ -8,6 +8,8 @@ export {
   glyphForMime,
   isAllowedAttachmentMime,
   isImageMime,
+  STORED_MIMES,
+  storedMime,
 } from "./mime";
 export {
   GITHUB_META_TTL_MS,

@@ -44,6 +44,8 @@ export interface TaskItemProps {
    * means completion — the two can never be confused, wherever they sit.
    */
   selectable?: boolean;
+  /** Keeps the checkbox's place on a row that has none, in a list where others do. */
+  selectSlot?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
   /**
@@ -94,6 +96,7 @@ export function TaskItem({
   completeToggle = false,
   onToggleComplete,
   selectable = false,
+  selectSlot = false,
   selected = false,
   onToggleSelect,
   showCreator = false,
@@ -161,6 +164,8 @@ export function TaskItem({
             className="accent-teal size-4 cursor-pointer"
           />
         </label>
+      ) : selectSlot ? (
+        <span aria-hidden="true" className="size-4 shrink-0" />
       ) : null}
 
       <PriorityDot priority={effectivePriority} />

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -8,7 +10,27 @@ import {
   glyphForMime,
   isAllowedAttachmentMime,
   isImageMime,
+  STORED_MIMES,
+  storedMime,
 } from "./mime";
+
+describe("storedMime", () => {
+  it("never stores a file as something that a browser would run", () => {
+    for (const mime of ["text/html", "TEXT/HTML; charset=utf-8", "text/xml", "image/svg+xml"]) {
+      expect(storedMime(mime), mime).toBe("text/plain");
+    }
+    for (const mime of ["application/xhtml+xml", "image/heic", "image/png;x,text/html", ""]) {
+      expect(["application/octet-stream", "image/png"], mime).toContain(storedMime(mime));
+    }
+    expect(storedMime("application/pdf")).toBe("application/pdf");
+  });
+
+  it("has the same list as the bucket", () => {
+    const sql = readFileSync("supabase/migrations/20261227000166_after_the_review.sql", "utf8");
+    const list = /allowed_mime_types = array\[([^\]]+)\]/.exec(sql)?.[1] ?? "";
+    expect(list.match(/[a-z]+\/[a-z-]+/g)?.sort()).toEqual([...STORED_MIMES].sort());
+  });
+});
 
 describe("extensionForMime", () => {
   it("maps the types the bucket accepts", () => {

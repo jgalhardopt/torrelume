@@ -2,6 +2,8 @@
   " in project {name}": " no projeto {name}",
   " in the inbox": " na caixa de entrada",
   " Try again shortly.": " Tenta novamente daqui a pouco.",
+  "A colleague wrote this task, changed its text or assigned it. Read it and accept the text on the task first.": "Um colega escreveu esta tarefa, mudou-lhe o texto ou atribuiu-a. Lê-a e aceita primeiro o texto, na própria tarefa.",
+  "First{project}, in a colleague's words: {title}.": "Primeiro{project}, nas palavras de um colega: {title}.",
   "{app} summary: {value}.": "Resumo {app}: {value}.",
   "{count} due today": "{count} com prazo hoje",
   "{count} overdue": "{count} fora de prazo",

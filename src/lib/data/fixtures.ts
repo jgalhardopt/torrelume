@@ -67,6 +67,8 @@ export function makeTask(overrides: Partial<TaskRow> & { id: string }): TaskRow 
     assignee_type: "unassigned",
     assignee_id: null,
     repo_id: null,
+    created_by: null,
+    edited_by: null,
     origin: "seed",
     source: null,
     external_ref: null,

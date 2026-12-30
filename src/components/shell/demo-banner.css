@@ -25,3 +25,16 @@ body:has(> .demo-banner) .h-dvh {
     top: calc(3.5rem + var(--demo-banner-h));
   }
 }
+
+/* One line high, so the control is as small as the text around it. */
+.demo-see-as {
+  height: 1.25rem;
+  max-width: 17rem;
+  padding-inline: 0.25rem;
+  font-size: inherit;
+  line-height: 1;
+}
+.demo-see-as option {
+  background: var(--color-bg);
+  color: var(--color-text);
+}

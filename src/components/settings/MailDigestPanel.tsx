@@ -19,7 +19,7 @@ import { formatDateTimeCompact, formatDateTimeShort, zoneLabel } from "@/lib/for
 import { DIGEST_WEEKDAYS, type MailDigestSettings } from "@/lib/mail/digest-settings";
 import { safeAction } from "@/lib/safe-action";
 
-import type { DigestAccountOption, DigestRunRow } from "@/app/(admin)/settings/data";
+import type { DigestAccountOption, DigestRunRow } from "@/app/(app)/(admin)/settings/data";
 
 export interface MailDigestPanelProps {
   readonly settings: MailDigestSettings;

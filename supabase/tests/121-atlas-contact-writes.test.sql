@@ -133,8 +133,9 @@ select is((select a.action || ':' || a.actor_kind || ':' || a.resource || ':' ||
 select is(tests.sqlstate_as('anon', 'select created_by from public.contacts limit 1'), '42501', 'anon still reads no contact');
 select is(tests.value_as('authenticated', $$select count(*) from public.contacts where created_by = 'atlas'$$,
                          tests.claims(:'viewer_id')), '0', 'a non-admin still sees no person, Atlas''s included');
-select is((select string_agg(polname, ',') from pg_policy where polrelid = 'public.contacts'::regclass),
-          'admin_all', 'contacts keeps the one admin_all policy');
+select is((select string_agg(polname, ',') from pg_policy where polrelid = 'public.contacts'::regclass
+              and polname not like 'member%'),
+          'admin_all', 'contacts keeps the one admin_all policy (the member_* ones: 160)');
 
 select * from finish();
 rollback;

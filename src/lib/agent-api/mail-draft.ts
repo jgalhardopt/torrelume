@@ -218,7 +218,8 @@ export function handleMailDraftSave(
   request: Request,
 ): Promise<AgentOutcome<MailDraftSaveResponse>> {
   const route = "agent.mail.draft";
-  return runAgentRoute(deps, request, { route, scope: null }, (key) =>
+  // Into the owner's own drafts, which nobody else reads.
+  return runAgentRoute(deps, request, { route, scope: null, amountsAllowed: () => true }, (key) =>
     guarded(route, async () => {
       const body = await parseJsonBody(request, mailDraftSaveSchema);
       const mail = requireMail(deps);

@@ -49,6 +49,7 @@ const PAGES = [
   "/sentinela",
   "/search?q=ferry",
   "/settings",
+  "/settings/people",
   "/manual",
 ];
 
@@ -251,6 +252,120 @@ test.describe("Atlas and a fresh start", () => {
     await page.goto("/logout");
     await page.goto("/approvals");
     await expect(page.getByTestId("approval-card")).toHaveCount(5);
+  });
+});
+
+test.describe("See as", () => {
+  /** The demo as one of its four invented colleagues; "owner" is the visitor's own view again. */
+  const seeAs = async (page: Page, who: string): Promise<void> => {
+    await page.getByTestId("demo-see-as").selectOption(who);
+    await page.waitForURL((url) => url.pathname === "/");
+    await expect(page.getByTestId("demo-see-as")).toHaveValue(who);
+    await page.waitForLoadState("networkidle");
+  };
+  const openProject = async (page: Page, name: string): Promise<void> => {
+    await page.goto("/?view=list");
+    await page.getByTestId("master-list-row").filter({ hasText: name }).first().click();
+    await expect(page.getByTestId("slide-over")).toBeVisible();
+  };
+
+  test("a colleague gets their projects and their parts, and nothing of the owner's pages @phone", async ({
+    page,
+  }) => {
+    const errors = watch(page);
+    await page.goto("/?view=list");
+    const list = page.getByTestId("master-list");
+    await expect(list).toContainText("Marrowby Museum");
+
+    // Tamsin leads one project and has another through her department.
+    await seeAs(page, "tamsin");
+    await page.goto("/?view=list");
+    await expect(list).toContainText("Fennimoor Ferries");
+    await expect(list).not.toContainText("Marrowby Museum");
+    await expect(list).not.toContainText("Tandem Timer");
+    // The owner's pages send her back, and a project that is not hers is not there.
+    for (const path of ["/sala", "/settings/people", "/approvals", "/correio"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL((url) => url.pathname === "/");
+    }
+    await expectHealthy(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("Money is there for the one person who was given it", async ({ page }) => {
+    const errors = watch(page);
+    await page.goto("/");
+    await seeAs(page, "tamsin");
+    await openProject(page, "Read the winter timetable on a phone at the pier");
+    const panel = page.getByTestId("slide-over");
+    await expect(panel.getByTestId("closed-money")).toBeVisible();
+    await expect(panel).not.toContainText("18,400");
+
+    await seeAs(page, "idris");
+    await openProject(page, "Send the second invoice to the ferries");
+    await expect(panel.getByTestId("project-money")).toContainText("18,400");
+    await expect(panel.getByTestId("closed-money")).toHaveCount(0);
+
+    // Maeve reads one project: nothing to add, and two parts closed.
+    await seeAs(page, "maeve");
+    await page.goto("/?view=list");
+    await expect(page.getByTestId("master-list")).toContainText("Marrowby Museum");
+    await expect(page.getByTestId("master-list")).not.toContainText("Fennimoor Ferries");
+    await page.getByTestId("master-list-row").first().click();
+    await expect(panel.getByTestId("closed-money")).toBeVisible();
+    await expect(panel.getByTestId("closed-clients")).toBeVisible();
+    await expect(panel.getByTestId("add-tasks")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("what a colleague writes carries their name, and the owner decides who sees what", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const errors = watch(page);
+    await page.goto("/");
+    await seeAs(page, "tamsin");
+    await openProject(page, "Read the winter timetable on a phone at the pier");
+    const panel = page.getByTestId("slide-over");
+    await panel.getByTestId("add-tasks").click();
+    await page.getByTestId("quick-add-textarea").fill("Ask Maud for the pier photos");
+    await page.getByTestId("quick-add-submit").click();
+    await expect(panel).toContainText("Ask Maud for the pier photos");
+    // The panel shows the task before the server has it; whoever is looking then is who made it.
+    await page.waitForLoadState("networkidle");
+
+    // Another visitor who looks as Tamsin has a Tamsin of their own: nothing of this one's.
+    const other = await secondVisitor(browser, baseURL);
+    await other.goto("/");
+    await seeAs(other, "tamsin");
+    await other.goto("/?view=list");
+    await expect(other.getByTestId("master-list")).toContainText("Fennimoor Ferries");
+    await expect(other.getByTestId("master-list")).not.toContainText(
+      "Ask Maud for the pier photos",
+    );
+    await other.context().close();
+
+    // Back as the owner: the task is there, by Tamsin, and People is the owner's page.
+    await seeAs(page, "owner");
+    await page.goto("/?view=list");
+    const row = page
+      .getByTestId("master-list-row")
+      .filter({ hasText: "Ask Maud for the pier photos" });
+    await expect(row).toContainText("Tamsin");
+    await page.goto("/settings/people");
+    const people = page.getByTestId("people-panel");
+    await expect(people.getByTestId("person-row")).toHaveCount(4);
+    // The owner takes Maeve's one project away, and she is left with nothing.
+    await people.getByRole("button", { name: /Maeve/ }).click();
+    const maeve = people.getByTestId("person-row").filter({ hasText: "Maeve" });
+    await maeve.getByRole("button", { name: "Take access away: Marrowby Museum" }).click();
+    await maeve.getByRole("button", { name: "Take away", exact: true }).click();
+    await expect(maeve).toContainText("No access yet");
+    await seeAs(page, "maeve");
+    await page.goto("/?view=list");
+    await expect(page.getByTestId("master-list-row")).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 });
 
