@@ -6,6 +6,12 @@ they are listed here with what to do.
 
 ## [Unreleased]
 
+### Changed
+
+- Library updates, among them supabase-js 2.120.1, React 19.3.1, React Flow 12.12.1, TanStack Table 9.3.1, Tiptap 3.35.3
+  and imapflow 2.15.1; for development Vitest 5.1.2 and Playwright 1.66.1. If you run the browser tests, fetch the new
+  browser once: `npx playwright install chromium`.
+
 ## [0.2.0]
 
 Other people can work in an install. With one owner and nobody else, the app works as before and needs nothing new.
