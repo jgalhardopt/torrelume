@@ -12,7 +12,7 @@
  * Deliberately tiny: no context, no provider. Components call `useEscapeOverlay`
  * with their own close callback and the ordering falls out of mount order.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const stack: symbol[] = [];
 
@@ -72,10 +72,12 @@ export function useEscapeOverlay(onClose: () => void): void {
     handlerRef.current = onClose;
   });
 
-  useEffect(() => {
-    const id = Symbol("overlay");
-    const remove = push(id);
+  // A layout effect, so the overlay leaves the stack in the commit that takes it off the page. As a
+  // passive effect it left after the next paint, and a `v` pressed in between was dropped.
+  const [id] = useState(() => Symbol("overlay"));
+  useLayoutEffect(() => push(id), [id]);
 
+  useEffect(() => {
     // Remember what had focus when this overlay opened, and return it there on close,
     // so a keyboard/screen-reader user is not dropped back to `<body>`.
     const previous =
@@ -88,8 +90,7 @@ export function useEscapeOverlay(onClose: () => void): void {
 
     return () => {
       window.removeEventListener("keydown", handle);
-      remove();
       if (previous !== null && previous.isConnected) previous.focus();
     };
-  }, []);
+  }, [id]);
 }

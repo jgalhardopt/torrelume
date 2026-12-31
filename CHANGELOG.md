@@ -12,6 +12,10 @@ they are listed here with what to do.
   and imapflow 2.15.1; for development Vitest 5.1.2 and Playwright 1.66.1. If you run the browser tests, fetch the new
   browser once: `npx playwright install chromium`.
 
+### Fixed
+
+- `v` pressed in the instant a project panel closes switches the view again; the key used to be lost.
+
 ## [0.2.0]
 
 Other people can work in an install. With one owner and nobody else, the app works as before and needs nothing new.

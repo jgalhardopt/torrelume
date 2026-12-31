@@ -123,7 +123,7 @@ One Next.js application over Supabase. The rules that matter, such as who may ap
 
 ## Status and honest limits
 
-- **Young.** This is version 0.1. Its author uses it every day, but few others have. Expect rough edges and read the [changelog](CHANGELOG.md) before you update.
+- **Young.** This is version 0.2. Its author uses it every day, but few others have. Expect rough edges and read the [changelog](CHANGELOG.md) before you update.
 - **One maintainer**, in his own time. Answers can take a while.
 - **One owner per install**, one process. [Other people](docs/09-USER-AND-AGENT-GUIDE.md#3-other-people) work in the projects you give them; this part is new, so read [what it does not protect against](SECURITY.md#with-other-people-in-the-app) first.
 - **Written with AI.** Most of this code was written by AI coding agents under one person's direction. It has a large test suite and had a security review before its release, which AI agents also did. **Nobody independent has audited it.** Read [what it does and does not protect against](SECURITY.md) before you put it on the internet.
