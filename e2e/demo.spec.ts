@@ -1,10 +1,16 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test as base, type Browser, type Page } from "@playwright/test";
+
+import { settling } from "./fixtures/settled";
 
 /**
  * The public demo in a browser (`playwright.demo.config.ts`): every page works, a visitor can really
  * use it, nobody sees what somebody else did, and what it does not offer says so.
  */
 const REFUSED = "Not available in the demo.";
+
+const test = base.extend({
+  page: async ({ page }, provide) => provide(settling(page)),
+});
 
 /** Fails the test on anything the browser reports as an error. */
 function watch(page: Page): string[] {
@@ -25,7 +31,9 @@ async function expectHealthy(page: Page): Promise<void> {
 }
 
 const secondVisitor = async (browser: Browser, baseURL: string | undefined): Promise<Page> =>
-  (await browser.newContext({ ...(baseURL === undefined ? {} : { baseURL }) })).newPage();
+  settling(
+    await (await browser.newContext({ ...(baseURL === undefined ? {} : { baseURL }) })).newPage(),
+  );
 
 const cloud = (page: Page, name: string) =>
   page.locator(".react-flow__node").filter({ hasText: name }).first();

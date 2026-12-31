@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 import { test as base, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
+import { settling } from "./settled";
+
 /**
  * Real admin sessions for e2e, without a password and without a Supabase project
  * being reachable from every machine that runs this suite.
@@ -102,7 +104,7 @@ export const test = base.extend<{ adminPage: Page }>({
       testInfo.skip(true, AUTH_SKIP_REASON);
       return;
     }
-    await signInAsAdmin(page);
+    await signInAsAdmin(settling(page));
     await provide(page);
   },
 });

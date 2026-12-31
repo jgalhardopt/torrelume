@@ -1,6 +1,8 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { settling } from "./settled";
+
 /**
  * What the specs with a second person need: a code that really arrives by mail, the person's own token
  * to ask Supabase without the app, and a record of everything their browser was sent.
@@ -134,5 +136,5 @@ export async function browserOf(
 ): Promise<{ context: BrowserContext; page: Page; received: Received }> {
   const context = await browser.newContext();
   const received = new Received(context);
-  return { context, page: await context.newPage(), received };
+  return { context, page: settling(await context.newPage()), received };
 }

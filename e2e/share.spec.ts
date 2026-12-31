@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { devices, expect as baseExpect, test as baseTest, type Page } from "@playwright/test";
 
 import { AUTH_SKIP_REASON, authEnvReady, serviceClient } from "./fixtures/auth";
+import { settling } from "./fixtures/settled";
 import { expect, shareEnvReady, SHARE_SKIP_REASON, test } from "./fixtures/share";
 
 /**
@@ -251,7 +252,7 @@ test.describe("share flow — requires a real Supabase project", () => {
 
     // Guest: a fresh, unauthenticated context on a phone viewport.
     const guestContext = await browser.newContext({ ...devices["iPhone 13"] });
-    const guestPage = await guestContext.newPage();
+    const guestPage = settling(await guestContext.newPage());
     await guestPage.goto(link.path);
 
     const guestTask = guestPage.getByTestId("guest-task").filter({ hasText: link.taskTitle });
@@ -276,7 +277,7 @@ test.describe("share flow — requires a real Supabase project", () => {
     const link = await createShareLink();
 
     const guestContext = await browser.newContext();
-    const guestPage = await guestContext.newPage();
+    const guestPage = settling(await guestContext.newPage());
     await guestPage.goto(link.path);
     await expect(
       guestPage.getByTestId("guest-task").filter({ hasText: link.taskTitle }),
